@@ -114,7 +114,7 @@ public class CommitGraphCollectorTest {
             councCommitChunks[0]++;
             assertValidJson(commits);
           },
-          PassThroughTreeReceiverImpl::new,
+          new PassThroughTreeReceiverImpl(),
           (ContentProducer files) -> {
             countFilesChunks[0]++;
             assertValidTar(files);
@@ -151,7 +151,7 @@ public class CommitGraphCollectorTest {
       addCommitInSubRepo(mainrepo);
       CommitGraphCollector cgc = new CommitGraphCollector("test", mainrepo.getRepository());
       cgc.setMaxDays(30);
-      cgc.transfer(ImmutableList.of(), c -> c.writeTo(baos), PassThroughTreeReceiverImpl::new, f -> {}, Integer.MAX_VALUE);
+      cgc.transfer(ImmutableList.of(), c -> c.writeTo(baos), new PassThroughTreeReceiverImpl(), f -> {}, Integer.MAX_VALUE);
     }
     String requestBody = baos.toString(StandardCharsets.UTF_8);
     assertThat(requestBody).doesNotContain(committer.getEmailAddress());
@@ -163,7 +163,7 @@ public class CommitGraphCollectorTest {
     CommitGraphCollector cgc = new CommitGraphCollector("test", r);
     cgc.setMaxDays(30);
     cgc.collectFiles(true);
-    cgc.transfer(advertised, c -> {}, PassThroughTreeReceiverImpl::new, f -> {}, 3);
+    cgc.transfer(advertised, c -> {}, new PassThroughTreeReceiverImpl(),f -> {}, 3);
     return cgc;
   }
 

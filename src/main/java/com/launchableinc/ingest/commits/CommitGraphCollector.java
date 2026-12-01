@@ -47,6 +47,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.URL;
@@ -58,9 +59,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Queue;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.Vector;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -206,7 +206,7 @@ public class CommitGraphCollector {
       transfer(
         advertised,
         (ContentProducer commits) -> sendCommits(service, client, commits),
-        () -> new TreeReceiverImpl(service, client),
+        new TreeReceiverImpl(service, client),
         (ContentProducer files) -> sendFiles(service, client, files),
         (tree, selected) -> sendSummaries(service, client, tree, selected),
         vectors -> sendEmbeddings(service, client, vectors),
@@ -463,7 +463,7 @@ public class CommitGraphCollector {
    * @param fileSender   Receives the actual contents of the files that the server needs.
    */
   public void transfer(
-    Collection<ObjectId> advertised, IOConsumer<ContentProducer> commitSender, Supplier<TreeReceiver> treeReceiver, IOConsumer<ContentProducer> fileSender, int chunkSize)
+    Collection<ObjectId> advertised, IOConsumer<ContentProducer> commitSender, TreeReceiver treeReceiver, IOConsumer<ContentProducer> fileSender, int chunkSize)
       throws IOException {
     transfer(advertised, commitSender, treeReceiver, fileSender, null, null, chunkSize);
   }
@@ -486,7 +486,7 @@ public class CommitGraphCollector {
    *     mode, so it may be null otherwise.
    */
   public void transfer(
-    Collection<ObjectId> advertised, IOConsumer<ContentProducer> commitSender, Supplier<TreeReceiver> treeReceiver, IOConsumer<ContentProducer> fileSender,
+    Collection<ObjectId> advertised, IOConsumer<ContentProducer> commitSender, TreeReceiver treeReceiver, IOConsumer<ContentProducer> fileSender,
     SummariesSender summariesSender, EmbeddingsSender embeddingsSender, int chunkSize)
       throws IOException {
     ByRepository r = new ByRepository(root, rootName);
@@ -544,7 +544,7 @@ public class CommitGraphCollector {
                   // counts the selected files, like the file upload does. A dry run embeds nothing, so it has no progress
                   FlushableConsumer<VirtualFile> counted =
                       dryRun ? batcher : fileTransferProgressReporter.newProducer(batcher)) {
-                  br.collectFiles(advertised, treeReceiver.get(), counted);
+                  br.collectFiles(advertised, treeReceiver, counted);
               }
               job.warnIfNothingWorked();
               job.failIfAnyBatchFailed();
@@ -555,7 +555,7 @@ public class CommitGraphCollector {
             try (ConcurrentConsumer<ContentProducer> parallel = new ConcurrentConsumer<>(fileSender, transferPool);
                  FileChunkStreamer fs = new FileChunkStreamer(r::buildHeader, parallel, chunkSize);
                  FlushableConsumer<VirtualFile> fsr = fileTransferProgressReporter.newProducer(fs)) {
-              br.collectFiles(advertised, treeReceiver.get(), fsr);
+              br.collectFiles(advertised, treeReceiver, fsr);
             }
           }
         }
@@ -630,10 +630,7 @@ public class CommitGraphCollector {
     }
 
     void forEachSubModule(ExecutorService threadPool, IOConsumer<ByRepository> consumer) throws IOException {
-      Queue<Future<?>> jobs = new ConcurrentLinkedQueue<>();
-      forEachSubModuleAsync(threadPool, consumer, jobs);
-      Future<?> f;
-      while ((f = jobs.poll()) != null) {
+      for (Future<?> f : forEachSubModuleAsync(threadPool, consumer)) {
         try {
           f.get();
         } catch (Exception e) {
@@ -651,9 +648,10 @@ public class CommitGraphCollector {
      * process submodules might be a bit hard to follow. This was motivated by the fact that {@link ByRepository} for
      * sub-modules need to be closed, while {@code this} shouldn't be closed.
      *
-     * @param jobs all the async jobs that are forked off, gets added to this queue object, to allow the caller to wait for their completion.
+     * @return all the async jobs that are forked off, to allow the caller to wait for their completion.
      */
-    void forEachSubModuleAsync(ExecutorService threadPool, IOConsumer<ByRepository> consumer, Queue<Future<?>> jobs) throws IOException {
+    Collection<Future<?>> forEachSubModuleAsync(ExecutorService threadPool, IOConsumer<ByRepository> consumer) throws IOException {
+      Vector<Future<?>> jobs = new Vector<>();
       /*
          Git submodule support
          =====================
@@ -678,7 +676,7 @@ public class CommitGraphCollector {
                 ByRepository br = new ByRepository(subRepo, name + "/" + swalk.getModulesPath());
                 jobs.add(threadPool.submit(() -> {
                   try {
-                    br.forEachSubModuleAsync(threadPool, consumer, jobs);
+                    jobs.addAll(br.forEachSubModuleAsync(threadPool, consumer));
                     return null;
                   } finally {
                     br.close();
@@ -694,6 +692,8 @@ public class CommitGraphCollector {
       }
 
       consumer.accept(this);
+
+      return jobs;
     }
 
     private void parseEachCommit(RevWalk walk, Collection<ObjectId> advertised, IOConsumer<RevCommit> consumer) throws IOException {
