@@ -119,8 +119,44 @@ public class OpenAiCompatibleAdapterTest {
         .respond(
             response()
                 .withBody(
-                    "{\"object\":\"list\",\"model\":\"x\",\"usage\":{\"total_tokens\":3},"
+                    "{\"object\":\"list\",\"model\":\"text-embedding-3-small\",\"usage\":{\"total_tokens\":3},"
                         + "\"data\":[{\"object\":\"embedding\",\"index\":0,\"embedding\":[1.0]}]}"));
+
+    assertThat(adapter.embed(Arrays.asList("a"))).hasSize(1);
+  }
+
+  @Test
+  public void aDifferentModelInTheAnswerIsAFatalError() {
+    mockServerClient
+        .when(embeddingsRequest())
+        .respond(
+            response()
+                .withBody("{\"model\":\"text-embedding-ada-002-v2\",\"data\":[{\"index\":0,\"embedding\":[1.0]}]}"));
+
+    EmbeddingException e = failureOf(adapter);
+
+    // status -1 and not retryable is what BatchEmbedder treats as ending the run
+    assertThat(e.statusCode).isEqualTo(-1);
+    assertThat(e.retryable).isFalse();
+    assertThat(e).hasMessageThat().contains("text-embedding-ada-002-v2");
+    assertThat(e).hasMessageThat().contains("text-embedding-3-small");
+  }
+
+  @Test
+  public void theModelNameInTheAnswerIsComparedIgnoringCaseAndPunctuation() throws Exception {
+    mockServerClient
+        .when(embeddingsRequest())
+        .respond(
+            response().withBody("{\"model\":\"Text_Embedding_3_Small\",\"data\":[{\"index\":0,\"embedding\":[1.0]}]}"));
+
+    assertThat(adapter.embed(Arrays.asList("a"))).hasSize(1);
+  }
+
+  @Test
+  public void anAnswerWithoutAModelIsAccepted() throws Exception {
+    mockServerClient
+        .when(embeddingsRequest())
+        .respond(response().withBody("{\"data\":[{\"index\":0,\"embedding\":[1.0]}]}"));
 
     assertThat(adapter.embed(Arrays.asList("a"))).hasSize(1);
   }

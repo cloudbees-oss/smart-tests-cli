@@ -128,12 +128,15 @@ class OpenAiCompatibleAdapter implements EmbeddingAdapter {
 
   private List<float[]> parse(String responseBody, int expected) throws EmbeddingException {
     JsonNode data;
+    JsonNode model;
     try {
       JsonNode root = MAPPER.readTree(responseBody);
       data = root == null ? null : root.get("data");
+      model = root == null ? null : root.get("model");
     } catch (IOException e) {
       throw new EmbeddingException(200, "The embedding endpoint returned a response that is not JSON", false, false);
     }
+    checkModel(model);
     if (data == null || !data.isArray() || data.size() != expected) {
       throw new EmbeddingException(
           200,
@@ -169,6 +172,25 @@ class OpenAiCompatibleAdapter implements EmbeddingAdapter {
       position++;
     }
     return vectors;
+  }
+
+  /**
+   * Fails if the endpoint says it ran a different model than the workspace uses. A missing `model` is
+   * accepted, because many OpenAI-compatible servers leave it out. The status is -1 and the failure is
+   * not retryable, so {@link BatchEmbedder} ends the run: every later answer would be wrong the same way.
+   */
+  private void checkModel(JsonNode model) throws EmbeddingException {
+    if (model == null || !model.isTextual()) {
+      return;
+    }
+    if (!EmbeddingAdapters.normalize(model.asText()).equals(EmbeddingAdapters.normalize(modelName))) {
+      throw new EmbeddingException(
+          -1,
+          "The embedding endpoint reported model '" + model.asText() + "', but this workspace uses '"
+              + modelName + "'. Check that SMART_TESTS_EMBEDDING_ENDPOINT serves the workspace's embedding model",
+          false,
+          false);
+    }
   }
 
   /** True if every row has an integer `index` and together they are exactly 0..expected-1, each once. */
