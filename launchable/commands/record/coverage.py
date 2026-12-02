@@ -170,8 +170,8 @@ def post_testmap(client: LaunchableClient, session: str, content: bytes) -> Tupl
         return CoverageStatus.FAILED, {}
 
 
-def display_testmap_summary(testmap: str, status: str, summary: Optional[Dict[str, Any]] = None):
-    summary = summary or {}
+def display_testmap_summary(testmap: str, status: str, response: Optional[Dict[str, Any]] = None):
+    summary: Dict[str, Any] = response or {}
 
     def count(key: str) -> Any:
         value = summary.get(key)
