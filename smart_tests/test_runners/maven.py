@@ -214,9 +214,9 @@ def record_tests(
 
     IGNORED_FILES = {'failsafe-summary.xml', 'testng-results.xml'}
 
-    def report_with_filter(junit_report_file: str):
+    def report_with_filter(junit_report_file: str, base: str | None = None):
         if not any(junit_report_file.endswith(f) for f in IGNORED_FILES):
-            original_report(junit_report_file)
+            original_report(junit_report_file, base=base)
 
     client.report = report_with_filter  # type: ignore[method-assign]
     smart_tests.CommonRecordTestImpls.load_report_files(client=client, source_roots=reports)

@@ -25,7 +25,7 @@ from smart_tests.utils.tracking import Tracking, TrackingClient
 from ...app import Application
 from ...args4p.command import Group
 from ...args4p.exceptions import BadCmdLineException
-from ...testpath import FilePathNormalizer, TestPathComponent, unparse_test_path
+from ...testpath import FilePathNormalizer, TestPathComponent, relative_subpath, unparse_test_path
 from ...utils.commands import Command
 from ...utils.exceptions import InvalidJUnitXMLException, print_error_and_die
 from ...utils.fail_fast_mode import (FailFastModeValidateParams, fail_fast_mode_validate,
@@ -235,6 +235,7 @@ class RecordTests:
             exit(0)
 
         self.reports: List[str] = []
+        self.report_relative_paths: Dict[str, str] = {}
         self.skipped_reports: List[str] = []
         self.path_builder = CaseEvent.default_path_builder(self.file_path_normalizer)
         self.junitxml_parse_func = None
@@ -254,7 +255,7 @@ class RecordTests:
             filepath = os.path.relpath(filepath, start=self.base_path)
         return {"type": "file", "name": filepath}
 
-    def report(self, junit_report_file: str):
+    def report(self, junit_report_file: str, base: str | None = None):
         ctime = datetime.datetime.fromtimestamp(
             os.path.getctime(junit_report_file))
 
@@ -273,6 +274,23 @@ class RecordTests:
 
         self.reports.append(junit_report_file)
 
+        relative_path = self._compute_relative_path(junit_report_file, base)
+        if relative_path:
+            self.report_relative_paths[junit_report_file] = relative_path
+
+    @staticmethod
+    def _compute_relative_path(junit_report_file: str, base: str | None) -> str | None:
+        """
+        Compute a safe, '/'-separated path for junit_report_file relative to 'base'
+        (or the current working directory, when base is not given), for the server to use
+        when deciding where to store the uploaded raw file. Returns None when the file is
+        not under that root, so the server falls back to its default naming.
+        """
+        start = base if base is not None else os.getcwd()
+        resolved_file = str(Path(junit_report_file).resolve(strict=False))
+        resolved_start = str(Path(start).resolve(strict=False))
+        return relative_subpath(resolved_file, resolved_start) or None
+
     def scan(self, base: str, pattern: str):
         """
         Starting at the 'base' path, recursively add everything that matches the given GLOB pattern
@@ -280,7 +298,7 @@ class RecordTests:
         scan('build/test-reports', '**/*.xml')
         """
         for t in glob.iglob(os.path.join(base, pattern), recursive=True):
-            self.report(t)
+            self.report(t, base=base)
 
     def upload_raw_file(self, file_path: str) -> bool:
 
@@ -296,7 +314,11 @@ class RecordTests:
                 # Stream the multipart body instead of using `files=`. With `files=`, requests builds the whole body
                 # in memory and writes it in one go, and urllib3 applies the connect timeout to that write, so large
                 # files fail with "The write operation timed out".
-                body = MultipartEncoder(fields={'file': (os.path.basename(file_path), f)})
+                fields: Dict[str, Any] = {'file': (os.path.basename(file_path), f)}
+                relative_path = self.report_relative_paths.get(file_path)
+                if relative_path:
+                    fields['relative_path'] = relative_path
+                body = MultipartEncoder(fields=fields)
                 headers = self.client.http_client._headers(compress=False)
                 headers['Content-Type'] = body.content_type
 

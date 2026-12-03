@@ -6,6 +6,7 @@ from unittest import mock
 
 import responses  # type: ignore
 
+from smart_tests.utils.http_client import get_base_url
 from tests.cli_test_case import CliTestCase
 
 
@@ -62,6 +63,56 @@ Loading: 2 packages loaded
                           str(self.test_files_dir) + "/")
         self.assert_success(result)
         self.assert_record_tests_payload('record_test_with_multiple_build_event_json_result.json')
+
+    def _collect_raw_uploads(self):
+        uploads = []
+
+        def callback(request):
+            body = request.body
+            if hasattr(body, 'read'):
+                body = body.read()
+            uploads.append(self.multipart_fields(request.headers['Content-Type'], body))
+            return 200, {}, ''
+
+        responses.add_callback(
+            responses.POST,
+            f"{get_base_url()}/intake/organizations/{self.organization}/workspaces/{self.workspace}"
+            f"/builds/{self.build_name}/test_sessions/{self.session_id}/test_result_file",
+            callback=callback)
+        return uploads
+
+    @responses.activate
+    @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
+    def test_record_test_relative_path_from_scan(self):
+        uploads = self._collect_raw_uploads()
+
+        result = self.cli('record', 'tests', 'bazel', '--session', self.session, str(self.test_files_dir) + "/")
+        self.assert_success(result)
+
+        self.assertTrue(len(uploads) > 0)
+        base = self.test_files_dir.joinpath('bazel-testlogs').resolve()
+        for fields in uploads:
+            relative_path = fields['relative_path'].content.decode()
+            # relative_path is rooted at bazel-testlogs, e.g. src/test/java/com/ninjinkun/mylib_test1/test.xml
+            self.assertTrue(base.joinpath(relative_path).exists(), f"{relative_path} not found under {base}")
+            self.assertTrue(relative_path.endswith(fields['file'].filename))
+
+    @responses.activate
+    @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
+    def test_record_test_with_build_event_json_file_relative_path(self):
+        uploads = self._collect_raw_uploads()
+
+        result = self.cli('record', 'tests', 'bazel', '--session', self.session,
+                          '--build-event-json', str(self.test_files_dir.joinpath("build_event.json")),
+                          str(self.test_files_dir) + "/")
+        self.assert_success(result)
+
+        self.assertTrue(len(uploads) > 0)
+        base = self.test_files_dir.joinpath('bazel-testlogs').resolve()
+        for fields in uploads:
+            relative_path = fields['relative_path'].content.decode()
+            self.assertTrue(relative_path.endswith('/test.xml'))
+            self.assertTrue(base.joinpath(relative_path).exists(), f"{relative_path} not found under {base}")
 
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})

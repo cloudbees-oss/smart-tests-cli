@@ -2,19 +2,26 @@ import gzip
 import inspect
 import json
 import os
+import re
 import shutil
 import tempfile
 import types
 import unittest
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, NamedTuple
 
 import responses  # type: ignore
 from click.testing import CliRunner
+from requests_toolbelt.multipart.decoder import MultipartDecoder  # type: ignore
 
 from smart_tests.__main__ import cli as main
 from smart_tests.utils.env_keys import SESSION_DIR_KEY
 from smart_tests.utils.http_client import get_base_url
+
+
+class MultipartField(NamedTuple):
+    content: bytes
+    filename: str | None
 
 
 class CliTestCase(unittest.TestCase):
@@ -199,6 +206,24 @@ class CliTestCase(unittest.TestCase):
 
     def assert_file_exists(self, file_path: str, exists: bool = True):
         self.assertEqual(Path(file_path).exists(), exists)
+
+    def multipart_fields(self, content_type: str, body: bytes) -> Dict[str, Any]:
+        '''
+        Parse a multipart/form-data body (as sent by upload_raw_file) into a dict
+        of field name -> MultipartField(content, filename), keyed by the field's
+        name="..." part (filename is None for non-file fields).
+        '''
+        decoder = MultipartDecoder(body, content_type)
+        fields = {}
+        for part in decoder.parts:
+            disposition = part.headers.get(b'Content-Disposition', b'').decode()
+            name_match = re.search(r'name="([^"]+)"', disposition)
+            filename_match = re.search(r'filename="([^"]+)"', disposition)
+            if name_match:
+                fields[name_match.group(1)] = MultipartField(
+                    content=part.content,
+                    filename=filename_match.group(1) if filename_match else None)
+        return fields
 
     def find_request(self, url_suffix: str, n: int = 0):
         '''Find the first (or n-th, if specified) request that matches the given suffix'''
