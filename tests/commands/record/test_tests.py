@@ -8,7 +8,7 @@ from unittest import mock
 
 import responses  # type: ignore
 
-from smart_tests.commands.record.tests import INVALID_TIMESTAMP, parse_launchable_timeformat, summarize_case_events
+from smart_tests.commands.record.tests import INVALID_TIMESTAMP, RecordTests, parse_launchable_timeformat, summarize_case_events
 from smart_tests.utils.http_client import get_base_url
 from tests.cli_test_case import CliTestCase
 
@@ -74,7 +74,7 @@ class TestsTest(CliTestCase):
                 body = body.read()
             self.assertEqual(int(request.headers['Content-Length']), len(body))
             self.assertTrue(request.headers['Content-Type'].startswith('multipart/form-data; boundary='))
-            uploads.append(body)
+            uploads.append(self.multipart_fields(request.headers['Content-Type'], body))
             return 200, {}, ''
 
         responses.add_callback(
@@ -91,8 +91,60 @@ class TestsTest(CliTestCase):
         self.assertNotIn("Error uploading raw test result file", result.output)
         self.assertEqual(len(uploads), 2)
         for path in (xml_a, xml_b):
-            body = next(b for b in uploads if f'filename="{path.name}"'.encode() in b)
-            self.assertIn(path.read_bytes(), body)
+            fields = next(f for f in uploads if f['file'].filename == path.name)
+            self.assertEqual(fields['file'].content, path.read_bytes())
+            # the file is inside the cwd, so its cwd-relative path is sent along
+            expected_relative_path = os.path.relpath(str(path), start=os.getcwd()).replace(os.sep, '/')
+            self.assertEqual(fields['relative_path'].content.decode(), expected_relative_path)
+
+    @responses.activate
+    @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
+    def test_upload_raw_files_relative_path_from_scan(self):
+        uploads = []
+
+        def callback(request):
+            body = request.body
+            if hasattr(body, 'read'):
+                body = body.read()
+            uploads.append(self.multipart_fields(request.headers['Content-Type'], body))
+            return 200, {}, ''
+
+        responses.add_callback(
+            responses.POST,
+            f"{get_base_url()}/intake/organizations/{self.organization}/workspaces/{self.workspace}"
+            f"/builds/{self.build_name}/test_sessions/{self.session_id}/test_result_file",
+            callback=callback)
+
+        result = self.cli('record', 'tests', 'maven', '--session', self.session,
+                          str(self.report_files_dir.joinpath('reports')) + "/")
+
+        self.assert_success(result)
+        self.assertNotIn("Error uploading raw test result file", result.output)
+        self.assertTrue(len(uploads) > 0)
+        for fields in uploads:
+            # files directly under the scanned base directory, so relative_path is just the filename
+            self.assertEqual(fields['relative_path'].content.decode(), fields['file'].filename)
+
+    def test_compute_relative_path_within_base(self):
+        base = str(Path(__file__).parent.joinpath('../../data/bazel/bazel-testlogs').resolve())
+        f = str(Path(base).joinpath('src/test/java/com/ninjinkun/mylib_test1/test.xml'))
+        self.assertEqual(
+            RecordTests._compute_relative_path(f, base),
+            'src/test/java/com/ninjinkun/mylib_test1/test.xml')
+
+    def test_compute_relative_path_outside_base_is_none(self):
+        base = str(Path(__file__).parent.joinpath('../../data/bazel/bazel-testlogs').resolve())
+        outside = str(Path(__file__).parent.joinpath('../../data/maven/reports/TEST-1.xml').resolve())
+        self.assertIsNone(RecordTests._compute_relative_path(outside, base))
+
+    def test_compute_relative_path_without_base_uses_cwd(self):
+        f = os.path.join(os.getcwd(), 'some', 'nested', 'test.xml')
+        self.assertEqual(RecordTests._compute_relative_path(f, None), 'some/nested/test.xml')
+
+    def test_compute_relative_path_without_base_outside_cwd_is_none(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            outside = os.path.join(tmpdir, 'test.xml')
+            self.assertIsNone(RecordTests._compute_relative_path(outside, None))
 
     def test_parse_launchable_timeformat(self):
         t1 = "2021-04-01T09:35:47.934+00:00"  # 1617269747.934

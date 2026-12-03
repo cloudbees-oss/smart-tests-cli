@@ -108,7 +108,7 @@ def record_tests(
             if l is None:
                 continue
 
-            client.report(str(Path(base).joinpath(l, 'test.xml')))
+            client.report(str(Path(base).joinpath(l, 'test.xml')), base=str(base))
     else:
         client.scan(str(base), '**/test.xml')
 
