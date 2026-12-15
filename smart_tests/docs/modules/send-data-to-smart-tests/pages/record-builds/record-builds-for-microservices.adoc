@@ -35,6 +35,24 @@ smart-tests record deployment --build $BUILD_TAG --environment staging --service
 The value of `--environment` can be any string that is meaningful to your team.
 The same is true for `--service` — it can be any string that identifies the microservice being deployed.
 
+=== Recording deployments when you only know the versions
+
+If you know which version of each component is deployed but not the {PRODUCT} build name, list the versions in a JSON file and use `--file` instead of `--build` and `--service`:
+
+[source,shell]
+----
+cat versions.json
+{"CM_RES_PROCESS": "6.8.3", "ACMD_BOOKING": "3.2.3"}
+
+smart-tests record deployment --environment qa --file versions.json
+----
+
+{PRODUCT} matches each component and version to a build that was recorded for it, and sets the alias `deployment:ENVIRONMENT:COMPONENT` to that build. Leading and trailing whitespace in versions is ignored, and components with a blank version are skipped. Component names that differ only by case are rejected, and a file can list at most 500 components.
+
+The command prints one row per component with the build it matched, or the reason it did not match (for example, a version that matches no build because of a typo). If any component is not matched, the command prints a warning and still exits with status 0, unless the workspace is in fail-fast mode, in which case it exits with status 1. Components that did not match keep whatever alias they had before. Use `--dry-run` to check the file without sending anything.
+
+`--file` cannot be combined with `--build` or `--service`. It requires a server that supports it.
+
 == Recording a "combined" build
 
 At the beginning of the test run, use another `record build` command:
@@ -54,8 +72,9 @@ use this build name.
 
 == Under the hood
 
-Under the hood, `record deployment` is nothing more than syntactic sugar for `update alias`, where
+Under the hood, `record deployment --build` is nothing more than syntactic sugar for `update alias`, where
 the alias is `deployment:ENVIRONMENT:SERVICE` pointing to the specified build name.
+`record deployment --file` is not: it asks the server to look up the build for each component version, and then sets the same kind of alias.
 
 Similarly, `--include-environment` is nothing more than syntactic sugar that expands to
 a set of `--component SERVICE=deployment:ENVIRONMENT:SERVICE` options.
