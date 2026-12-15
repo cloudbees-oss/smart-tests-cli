@@ -537,7 +537,7 @@ The `--session` parameter is required and must use the session name that was reg
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
-|`--input-snapshot-id` ID|@FILE
+|`--input-snapshot-id` ID\|@FILE
 |Reuse reorder results from an existing input snapshot ID or specify @path/to/file to load it
 |No
 
