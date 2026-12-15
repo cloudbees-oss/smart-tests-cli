@@ -424,6 +424,11 @@ class Command:
         """
         lines = [f"`{self._usage_line(program_name)}`", ""]
 
+        def _escape_cell(s: str) -> str:
+            # AsciiDoc table cells treat "|" as a new-cell separator, so any literal "|"
+            # in a cell value (e.g. a metavar like "ID|@FILE") must be escaped.
+            return s.replace("|", "\\|")
+
         def _print_required(p: Parameter) -> str:
             return "Yes" if p.required else "No"
 
@@ -455,9 +460,9 @@ class Command:
                     return " ".join(desc_parts)
 
                 lines.append("// GENERATED. MODIFY IN CLI SOURCE CODE")
-                lines.append(f"|{_print_name()}")
-                lines.append(f"|{_print_description()}")
-                lines.append(f"|{_print_required(arg)}")
+                lines.append(f"|{_escape_cell(_print_name())}")
+                lines.append(f"|{_escape_cell(_print_description())}")
+                lines.append(f"|{_escape_cell(_print_required(arg))}")
                 lines.append("")
 
             lines.append("|===")
@@ -496,9 +501,9 @@ class Command:
                     return " ".join(desc_parts)
 
                 lines.append("// GENERATED. MODIFY IN CLI SOURCE CODE")
-                lines.append(f"|{_print_name()}")
-                lines.append(f"|{_print_description()}")
-                lines.append(f"|{_print_required(opt)}")
+                lines.append(f"|{_escape_cell(_print_name())}")
+                lines.append(f"|{_escape_cell(_print_description())}")
+                lines.append(f"|{_escape_cell(_print_required(opt))}")
                 lines.append("")
 
             lines.append("|===")
