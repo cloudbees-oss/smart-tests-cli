@@ -123,7 +123,7 @@ class DeploymentFileParserTest(unittest.TestCase):
             path = os.path.join(d, "versions.json")
             with open(path, "wb") as f:
                 f.write(content)
-            return load_versions_file(open(path, "r"))
+            return load_versions_file(open(path, "rb"))
 
     def test_load_bom(self):
         items, _ = self._load(codecs.BOM_UTF8 + b'{"A": "1.0"}')

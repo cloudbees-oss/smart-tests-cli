@@ -22,9 +22,10 @@ DEPLOYMENTS_TIMEOUT = (5, 180)
 
 
 def _open_versions_file(path: str) -> IO:
-    # fileText() raises raw OSError, which args4p would not turn into a usage error
+    # fileText() raises raw OSError, which args4p would not turn into a usage error.
+    # Binary mode, so that decoding (UTF-8, with or without BOM) doesn't depend on the platform locale.
     try:
-        return fileText(mode="r")(path)
+        return fileText(mode="rb")(path)
     except OSError as e:
         raise ValueError(f"cannot open the file: {e.strerror or e}")
 
