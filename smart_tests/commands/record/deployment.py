@@ -164,12 +164,27 @@ def deployment(
     )] = None,
     versions_file: Annotated[IO | None, typer.Option(
         "--file",
-        help='JSON file of deployed versions, such as {"COMPONENT": "1.2.3"}. Each component version is matched to a '
-             'build and the alias deployment:{environment}:{component} is set. Mutually exclusive with --build',
+        help="JSON file mapping component names to deployed versions (see above). Mutually exclusive with --build",
         type=_open_versions_file,
         metavar="FILE",
     )] = None,
 ):
+    """Record a deployment
+
+    With --file, FILE is a JSON file that maps each component name to the version
+    deployed for it. List as many components as you need, such as:
+
+    {
+      "CM_RES_PROCESS": "6.8.3",
+      "ACMD_BOOKING": "3.2.3"
+    }
+
+    Each component version is matched to the build that produced it, and the alias
+    deployment:{environment}:{component} is set to that build.
+
+    Component names that differ only by case are rejected, and components with a
+    blank version are skipped.
+    """
     tracking_client = TrackingClient(Command.RECORD_DEPLOYMENT, app=app)
 
     def die(msg: str):
