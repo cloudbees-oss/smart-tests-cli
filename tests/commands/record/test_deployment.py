@@ -176,7 +176,6 @@ class DeploymentFileTest(CliTestCase):
         return {"results": [{"component": c, "status": "matched", "build": f"{c}-build", "alias": f"deployment:qa:{c}"}
                             for c in components]}
 
-    # C1, C2
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
     def test_option_validation(self):
@@ -200,7 +199,6 @@ class DeploymentFileTest(CliTestCase):
         self.assertNotEqual(0, result.exit_code)
         self.assertEqual(0, len(self.posts()))
 
-    # C3
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
     def test_bad_files_send_nothing(self):
@@ -221,7 +219,6 @@ class DeploymentFileTest(CliTestCase):
                 self.assertNotIn("Traceback", result.output)
         self.assertEqual(0, len(self.posts()))
 
-    # C4
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
     def test_all_blank_not_sent(self):
@@ -232,7 +229,6 @@ class DeploymentFileTest(CliTestCase):
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
     def test_success_and_trim_and_blank_skipped(self):
-        # C5, C6
         responses.add(responses.POST, self.url, json=self.matched("CM_RES_PROCESS", "ACMD_BOOKING"), status=200)
         path = self.write('{"CM_RES_PROCESS": " 6.8.3\\n", "ACMD_BOOKING": "3.2.3", "EMPTY": "  "}')
         result = self.run_file(path)
@@ -273,7 +269,6 @@ class DeploymentFileTest(CliTestCase):
             {"component": "D", "status": "invalid", "reason": "bad name"},
         ]}
 
-    # C7
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
     def test_partial_match_default_mode_exits_zero(self):
@@ -294,7 +289,6 @@ class DeploymentFileTest(CliTestCase):
         self.assertEqual(1, result.exit_code, result.output)
         self.assertIn("NOT_FOUND", result.output)
 
-    # C8
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
     def test_dry_run(self):
@@ -304,7 +298,6 @@ class DeploymentFileTest(CliTestCase):
         self.assertIn("dry run: 2 components would be matched", result.output)
         self.assertEqual(0, len(self.posts()))
 
-    # C9
     @responses.activate
     @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token})
     def test_old_server(self):
