@@ -385,16 +385,14 @@ def build(
         rows = [[w.name, w.dir, w.commit_hash] for w in ws]
         click.echo(tabulate(rows, header, tablefmt="github"))
         url = _get_build_url(build_id, org, workspace)
-        click.echo(f"\nVisit {url} to view this build and its test sessions")
+        if url:
+            click.echo(f"\nVisit {url} to view this build and its test sessions")
 
-    def _get_build_url(build_id, org, workspace) -> str:
-        cbp_workspace = client.get_cbp_workspace()
-        if cbp_workspace:
-            org_cbp_id, ws_cbp_id = cbp_workspace
-            url = f"https://cloudbees.io/{org_cbp_id}/{ws_cbp_id}/smart-tests/data/builds/{build_id}"
-        else:
-            url = f"https://app.launchableinc.com/organizations/{org}/workspaces/{workspace}/data/builds/{build_id}"
-        return url
+    def _get_build_url(build_id, org, workspace) -> str | None:
+        if client.get_cbp_workspace():
+            # None when the organization has no CBP domain yet: there is no link to show
+            return client.get_cbp_url(f"/smart-tests/data/builds/{build_id}")
+        return f"https://app.launchableinc.com/organizations/{org}/workspaces/{workspace}/data/builds/{build_id}"
 
     # all the logics at the high level
     if len(commits) == 0:
