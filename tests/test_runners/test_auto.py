@@ -1,0 +1,191 @@
+import io
+import os
+from unittest import TestCase, mock
+
+import responses  # type: ignore
+
+from smart_tests.test_runners.auto import print_utf8
+from smart_tests.utils.http_client import get_base_url
+from tests.cli_test_case import CliTestCase
+
+# Environment presented by a GitHub Actions job, where CI-aaS runs subset auto
+GITHUB_ACTIONS_ENV = {
+    "SMART_TESTS_TOKEN": CliTestCase.smart_tests_token,
+    "GITHUB_ACTIONS": "true",
+    "GITHUB_RUN_ID": "12345678",
+    "GITHUB_RUN_ATTEMPT": "1",
+    "GITHUB_REPOSITORY": "cloudbees-oss/smart-tests-cli",
+    "GITHUB_JOB": "unit-tests",
+    "RUNNER_NAME": "GitHub Actions 1",
+}
+
+# The command CI-aaS runs
+SUBSET_AUTO = ("subset", "auto", "--from-github-actions", "--get-tests-from-previous-sessions",
+               "--output-exclusion-rules")
+
+
+class AutoTest(CliTestCase):
+    def setUp(self):
+        # Before super().setUp(), which registers the mocked API at the base URL of this environment
+        self.enterContext(mock.patch.dict(os.environ, GITHUB_ACTIONS_ENV, clear=True))
+        super().setUp()
+
+    def _respond(self, json=None, status=200):
+        responses.replace(
+            responses.POST,
+            f"{get_base_url()}/intake/organizations/{self.organization}/workspaces/{self.workspace}/subset",
+            json=json if json is not None else self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json')),
+            status=status)
+
+    def _assert_no_subset_request(self):
+        self.assertFalse([c for c in responses.calls if (c.request.url or '').endswith('/subset')])
+
+    def _assert_output_is_golden(self, result):
+        self.assertEqual(result.stdout_bytes, self.test_files_dir.joinpath('subset_output.txt').read_bytes())
+        self.assertIn("13 of 22 tests to skip have a test path that subset auto can't turn into a test ID. They will run.",
+                      result.stderr)
+
+    @responses.activate
+    def test_subset_prints_the_tests_to_skip_as_tagged_test_ids(self):
+        self._respond()
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self._assert_output_is_golden(result)
+
+    @responses.activate
+    def test_subset_prints_files_as_stored_without_base(self):
+        self._respond()
+
+        result = self.cli(*SUBSET_AUTO, "--base", "src", mix_stderr=False)
+
+        self.assert_success(result)
+        self._assert_output_is_golden(result)
+
+    @responses.activate
+    def test_subset_sends_auto_with_zero_input_subsetting(self):
+        self._respond()
+
+        # stdin isn't read
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False, input="tests/test_a.py::test_x\n")
+
+        self.assert_success(result)
+        payload = self.decode_request_body(self.find_request('/subset').request.body)
+        self.assertEqual(payload["testRunner"], "auto")
+        self.assertEqual(payload["getTestsFromPreviousSessions"], True)
+        self.assertEqual(payload["testPaths"], [])
+        self.assertEqual(payload["fromGithubActions"], True)
+        # Intake rejects an auto subset with either
+        self.assertNotIn("subsettingId", payload)
+        self.assertNotIn("dropFailureRateThreshold", payload)
+
+    @responses.activate
+    def test_subset_prints_nothing_in_observation_mode(self):
+        response = self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json'))
+        response["isObservation"] = True
+        self._respond(response)
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "")
+
+    @responses.activate
+    def test_subset_prints_nothing_while_the_model_is_in_training(self):
+        response = self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json'))
+        response["isBrainless"] = True
+        self._respond(response)
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "")
+
+    @responses.activate
+    def test_subset_prints_nothing_for_an_empty_result(self):
+        self._respond({"testPaths": [], "rest": [], "subsettingId": 456})
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "")
+
+    @responses.activate
+    def test_subset_prints_nothing_on_an_api_error(self):
+        self._respond({}, status=500)
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Warning: the service failed to subset", result.stderr)
+
+    @responses.activate
+    def test_subset_fails_on_422(self):
+        self._respond({}, status=422)
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertEqual(result.stdout, "")
+
+    @responses.activate
+    def test_subset_needs_zero_input_subsetting(self):
+        result = self.cli("subset", "auto", "--from-github-actions", "--output-exclusion-rules", mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("subset auto needs --get-tests-from-previous-sessions", result.stderr)
+        self._assert_no_subset_request()
+
+    @responses.activate
+    def test_subset_rejects_an_input_snapshot(self):
+        result = self.cli(*SUBSET_AUTO, "--input-snapshot-id", "123", mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("subset auto can't be used with --input-snapshot-id", result.stderr)
+        self._assert_no_subset_request()
+
+    @responses.activate
+    def test_subset_needs_output_exclusion_rules(self):
+        result = self.cli("subset", "auto", "--from-github-actions", "--get-tests-from-previous-sessions",
+                          mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("subset auto needs --output-exclusion-rules", result.stderr)
+        self._assert_no_subset_request()
+
+    @responses.activate
+    def test_subset_rejects_rest(self):
+        result = self.cli(*SUBSET_AUTO, "--rest", os.path.join(self.dir, "rest.txt"), mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("subset auto can't be used with --rest", result.stderr)
+        self._assert_no_subset_request()
+
+    @responses.activate
+    def test_there_is_no_record_tests_auto(self):
+        result = self.cli("record", "tests", "auto", "--session", self.session, "report.xml", mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("Unknown command: auto", result.stderr)
+
+    @responses.activate
+    def test_there_is_no_detect_flakes_auto(self):
+        result = self.cli("detect-flakes", "auto", "--session", self.session, mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("Unknown command: auto", result.stderr)
+
+
+class PrintUtf8Test(TestCase):
+    def test_writes_utf8_whatever_the_locale_encoding(self):
+        out = io.BytesIO()
+        # e.g. redirected stdout on Windows, which can't encode the second line
+        stdout = io.TextIOWrapper(out, encoding='cp1252')
+        with mock.patch('sys.stdout', stdout):
+            print_utf8("pytest tests/test_ü.py::test_x\npytest tests/test_日本.py::test_y\n")
+        written = out.getvalue()
+        stdout.detach()  # so that closing the wrapper doesn't close out
+
+        self.assertEqual(written, "pytest tests/test_ü.py::test_x\npytest tests/test_日本.py::test_y\n".encode('utf-8'))

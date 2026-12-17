@@ -146,6 +146,22 @@ def _pytest_formatter(test_path):
             return f"{file}::{case}"
 
 
+def pytest_node_id(test_path: TestPath) -> str | None:
+    """
+    The pytest node ID of a test path recorded for pytest: exactly a file, a class and a test case,
+    with a .py file. None for any other test path; unlike _pytest_formatter, it never fails.
+    """
+    if [c.get('type') for c in test_path] != ['file', 'class', 'testcase']:
+        return None
+    file, cls_name, case = (c.get('name') or '' for c in test_path)
+    if not file.endswith('.py') or not case:
+        return None
+    # Same IDs as _pytest_formatter: the class is the module for a test outside a class
+    if not cls_name or cls_name == _path_to_class_name(file):
+        return f"{file}::{case}"
+    return f"{file}::{cls_name.split('.')[-1]}::{case}"
+
+
 @smart_tests.record.tests
 def record_tests(
     client: RecordTests,
