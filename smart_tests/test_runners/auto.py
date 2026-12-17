@@ -77,7 +77,8 @@ def subset(client: Subset):
     set when results are recorded. Needs --get-tests-from-previous-sessions and --output-exclusion-rules,
     and reads no tests from arguments or stdin.
 
-    The server returns the profile last recorded for the test suite, which decides the kind of test ID.
+    The server returns the recorded CLI profile (the session's own, else the latest one in its test
+    suite), which decides the kind of test ID.
     Prints one line per test to skip, '<kind> <id>': 'pytest <node id>' for pytest, 'class <class name>'
     for Maven, Gradle and Ant, or 'file <file>' for Jest and Vitest. A test whose test path doesn't fit
     the kind isn't printed, so it runs. For any other profile, or before any results are recorded, it

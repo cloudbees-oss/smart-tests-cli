@@ -167,13 +167,16 @@ class AutoTest(CliTestCase):
 
     @responses.activate
     def test_subset_prints_nothing_on_an_api_error(self):
-        self._respond({}, status=500)
+        # 400 too: Intake rejects an auto request it can't serve, and the job must still run every test
+        for status in (400, 500):
+            with self.subTest(status=status):
+                self._respond({}, status=status)
 
-        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+                result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
-        self.assert_success(result)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("Warning: the service failed to subset", result.stderr)
+                self.assert_success(result)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("Warning: the service failed to subset", result.stderr)
 
     @responses.activate
     def test_subset_fails_on_422(self):
