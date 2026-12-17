@@ -49,7 +49,8 @@ class AutoTest(CliTestCase):
 
     def _assert_prints(self, result, lines, kind):
         self.assert_success(result)
-        self.assertEqual(result.stdout_bytes, "".join(line + "\n" for line in lines).encode('utf-8'))
+        expected = "".join(line + "\n" for line in [f"# smart-tests kind={kind}"] + lines)
+        self.assertEqual(result.stdout_bytes, expected.encode('utf-8'))
         self.assertIn(f"{22 - len(lines)} of 22 tests to skip have a test path that subset auto can't turn into a "
                       f"{kind} test ID. They will run.", result.stderr)
 
@@ -60,11 +61,11 @@ class AutoTest(CliTestCase):
         result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
         self._assert_prints(result, [
-            "pytest tests/test_a.py::test_x",
-            "pytest tests/test_a.py::TestCalc::test_mul[2]",
-            "pytest tests/test_a.py::test_q[a b::c]",
-            "pytest test_top.py::test_y",
-            "pytest tests/test_ü.py::test_日本",
+            "tests/test_a.py::test_x",
+            "tests/test_a.py::TestCalc::test_mul[2]",
+            "tests/test_a.py::test_q[a b::c]",
+            "test_top.py::test_y",
+            "tests/test_ü.py::test_日本",
         ], "pytest")
 
     @responses.activate
@@ -75,7 +76,7 @@ class AutoTest(CliTestCase):
 
                 result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
-                self._assert_prints(result, ["class com.example.FooTest", "class com.example.FooTest$Inner"], "class")
+                self._assert_prints(result, ["com.example.FooTest", "com.example.FooTest$Inner"], "class")
 
     @responses.activate
     def test_subset_prints_files_for_jest_and_vitest(self):
@@ -85,7 +86,7 @@ class AutoTest(CliTestCase):
 
                 result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
-                self._assert_prints(result, ["file src/a.test.ts", "file src/my dir/a.test.ts"], "file")
+                self._assert_prints(result, ["src/a.test.ts", "src/my dir/a.test.ts"], "file")
 
     @responses.activate
     def test_subset_prints_files_as_stored_without_base(self):
@@ -93,7 +94,21 @@ class AutoTest(CliTestCase):
 
         result = self.cli(*SUBSET_AUTO, "--base", "src", mix_stderr=False)
 
-        self._assert_prints(result, ["file src/a.test.ts", "file src/my dir/a.test.ts"], "file")
+        self._assert_prints(result, ["src/a.test.ts", "src/my dir/a.test.ts"], "file")
+
+    @responses.activate
+    def test_subset_prints_only_the_header_when_every_test_is_dropped(self):
+        self._respond({"testPaths": [[{"type": "class", "name": "com.example.BarTest"}]],
+                       "rest": [[{"type": "class", "name": "com.example.FooTest"}]],
+                       "subsettingId": 456, "cliProfile": "pytest"})
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        # the list is for pytest and skips nothing
+        self.assertEqual(result.stdout, "# smart-tests kind=pytest\n")
+        self.assertIn("1 of 1 tests to skip have a test path that subset auto can't turn into a pytest test ID.",
+                      result.stderr)
 
     @responses.activate
     def test_subset_prints_nothing_before_any_results_are_recorded(self):
@@ -237,12 +252,13 @@ class AutoTest(CliTestCase):
 
 class PrintUtf8Test(TestCase):
     def test_writes_utf8_whatever_the_locale_encoding(self):
+        text = "# smart-tests kind=pytest\ntests/test_ü.py::test_x\ntests/test_日本.py::test_y\n"
         out = io.BytesIO()
-        # e.g. redirected stdout on Windows, which can't encode the second line
+        # e.g. redirected stdout on Windows, which can't encode the 日本 line
         stdout = io.TextIOWrapper(out, encoding='cp1252')
         with mock.patch('sys.stdout', stdout):
-            print_utf8("pytest tests/test_ü.py::test_x\npytest tests/test_日本.py::test_y\n")
+            print_utf8(text)
         written = out.getvalue()
         stdout.detach()  # so that closing the wrapper doesn't close out
 
-        self.assertEqual(written, "pytest tests/test_ü.py::test_x\npytest tests/test_日本.py::test_y\n".encode('utf-8'))
+        self.assertEqual(written, text.encode('utf-8'))

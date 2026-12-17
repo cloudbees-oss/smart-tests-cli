@@ -10,8 +10,8 @@ from . import smart_tests
 from .pytest import pytest_node_id
 
 # The kind of test ID that the tests of each CLI profile get, named after the test paths that profile
-# records. A test-framework plugin reads the lines of its kind. A profile that isn't listed prints
-# nothing: add it here with its plugin.
+# records. The list says its kind in its first line, and a test-framework plugin uses only a list of its
+# kind. A profile that isn't listed prints nothing: add it here with its plugin.
 KIND_BY_PROFILE = {
     'pytest': 'pytest',
     'maven': 'class',
@@ -22,13 +22,19 @@ KIND_BY_PROFILE = {
 }
 
 
+def header(kind: str) -> str:
+    """The first line of a list, which says the kind of all its test IDs. Readers that only know plain
+    IDs ignore it, as it starts with '#'."""
+    return f"# smart-tests kind={kind}"
+
+
 def auto_test_id(test_path: TestPath, kind: str) -> str | None:
     """
-    The line `subset auto` prints for a test path: `<kind> <id>`, split at the first space.
+    The test ID that `subset auto` prints for a test path, as the test framework names the test:
 
-    - `pytest <node id>`: a file, a class and a test case, with a .py file
-    - `class <class name>`: a class
-    - `file <file>`: a file, as it was recorded
+    - kind `pytest`: the node ID of a file, a class and a test case, with a .py file
+    - kind `class`: the name of a class
+    - kind `file`: a file, as it was recorded
 
     None if the test path doesn't have the shape of its kind, and for an ID that can't be one plain line.
     """
@@ -43,7 +49,7 @@ def auto_test_id(test_path: TestPath, kind: str) -> str | None:
 
     if not _is_plain_line(test_id):
         return None
-    return f"{kind} {test_id}"
+    return test_id
 
 
 def _is_plain_line(test_id: str | None) -> bool:
@@ -78,11 +84,11 @@ def subset(client: Subset):
     and reads no tests from arguments or stdin.
 
     The server returns the recorded CLI profile (the session's own, else the latest one in its test
-    suite), which decides the kind of test ID.
-    Prints one line per test to skip, '<kind> <id>': 'pytest <node id>' for pytest, 'class <class name>'
-    for Maven, Gradle and Ant, or 'file <file>' for Jest and Vitest. A test whose test path doesn't fit
-    the kind isn't printed, so it runs. For any other profile, or before any results are recorded, it
-    prints nothing.
+    suite), which decides the kind of test ID: 'pytest' (node IDs) for pytest, 'class' (class names) for
+    Maven, Gradle and Ant, or 'file' (files) for Jest and Vitest. Prints a first line
+    '# smart-tests kind=<kind>', then one test ID per line for the tests to skip. A test whose test path
+    doesn't fit the kind isn't printed, so it runs. It prints nothing for any other profile, before any
+    results are recorded, with no tests to skip, and when the subset has no test to run.
     """
 
     if not client.is_get_tests_from_previous_sessions:
@@ -114,8 +120,8 @@ def subset(client: Subset):
                 f"Warning: {dropped} of {len(output)} tests to skip have a test path that subset auto can't turn "
                 f"into a {kind} test ID. They will run.",
                 err=True)
-        if lines:
-            print_utf8("\n".join(lines) + "\n")
+        # The header even when every test was dropped: the list is for this kind, and skips nothing
+        print_utf8("\n".join([header(kind)] + lines) + "\n")
 
     client.output_handler = output_handler
     client.run()
