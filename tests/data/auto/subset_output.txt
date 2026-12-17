@@ -1,9 +1,0 @@
-pytest tests/test_a.py::test_x
-pytest tests/test_a.py::TestCalc::test_mul[2]
-pytest tests/test_a.py::test_q[a b::c]
-pytest test_top.py::test_y
-pytest tests/test_ü.py::test_日本
-class com.example.FooTest
-class com.example.FooTest$Inner
-file src/a.test.ts
-file src/my dir/a.test.ts

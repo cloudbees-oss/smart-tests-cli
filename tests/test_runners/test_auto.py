@@ -34,34 +34,88 @@ class AutoTest(CliTestCase):
         responses.replace(
             responses.POST,
             f"{get_base_url()}/intake/organizations/{self.organization}/workspaces/{self.workspace}/subset",
-            json=json if json is not None else self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json')),
+            json=json if json is not None else self._response("pytest"),
             status=status)
+
+    def _response(self, cli_profile):
+        """The stored paths of every shape, to skip, and the profile the server returns"""
+        response = self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json'))
+        if cli_profile is not None:
+            response["cliProfile"] = cli_profile
+        return response
 
     def _assert_no_subset_request(self):
         self.assertFalse([c for c in responses.calls if (c.request.url or '').endswith('/subset')])
 
-    def _assert_output_is_golden(self, result):
-        self.assertEqual(result.stdout_bytes, self.test_files_dir.joinpath('subset_output.txt').read_bytes())
-        self.assertIn("13 of 22 tests to skip have a test path that subset auto can't turn into a test ID. They will run.",
-                      result.stderr)
+    def _assert_prints(self, result, lines, kind):
+        self.assert_success(result)
+        self.assertEqual(result.stdout_bytes, "".join(line + "\n" for line in lines).encode('utf-8'))
+        self.assertIn(f"{22 - len(lines)} of 22 tests to skip have a test path that subset auto can't turn into a "
+                      f"{kind} test ID. They will run.", result.stderr)
 
     @responses.activate
-    def test_subset_prints_the_tests_to_skip_as_tagged_test_ids(self):
-        self._respond()
+    def test_subset_prints_pytest_node_ids_for_pytest(self):
+        self._respond(self._response("pytest"))
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self._assert_prints(result, [
+            "pytest tests/test_a.py::test_x",
+            "pytest tests/test_a.py::TestCalc::test_mul[2]",
+            "pytest tests/test_a.py::test_q[a b::c]",
+            "pytest test_top.py::test_y",
+            "pytest tests/test_ü.py::test_日本",
+        ], "pytest")
+
+    @responses.activate
+    def test_subset_prints_class_names_for_maven_gradle_and_ant(self):
+        for profile in ("maven", "gradle", "ant"):
+            with self.subTest(profile=profile):
+                self._respond(self._response(profile))
+
+                result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+                self._assert_prints(result, ["class com.example.FooTest", "class com.example.FooTest$Inner"], "class")
+
+    @responses.activate
+    def test_subset_prints_files_for_jest_and_vitest(self):
+        for profile in ("jest", "vitest"):
+            with self.subTest(profile=profile):
+                self._respond(self._response(profile))
+
+                result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+                self._assert_prints(result, ["file src/a.test.ts", "file src/my dir/a.test.ts"], "file")
+
+    @responses.activate
+    def test_subset_prints_files_as_stored_without_base(self):
+        self._respond(self._response("jest"))
+
+        result = self.cli(*SUBSET_AUTO, "--base", "src", mix_stderr=False)
+
+        self._assert_prints(result, ["file src/a.test.ts", "file src/my dir/a.test.ts"], "file")
+
+    @responses.activate
+    def test_subset_prints_nothing_before_any_results_are_recorded(self):
+        self._respond(self._response(None))
 
         result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
         self.assert_success(result)
-        self._assert_output_is_golden(result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("no test results are recorded for this test suite yet, so all 22 tests to skip will run.",
+                      result.stderr)
 
     @responses.activate
-    def test_subset_prints_files_as_stored_without_base(self):
-        self._respond()
+    def test_subset_prints_nothing_for_an_unsupported_profile(self):
+        self._respond(self._response("go-test"))
 
-        result = self.cli(*SUBSET_AUTO, "--base", "src", mix_stderr=False)
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
         self.assert_success(result)
-        self._assert_output_is_golden(result)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("subset auto doesn't support the go-test profile yet, so all 22 tests to skip will run.",
+                      result.stderr)
 
     @responses.activate
     def test_subset_sends_auto_with_zero_input_subsetting(self):
@@ -82,7 +136,7 @@ class AutoTest(CliTestCase):
 
     @responses.activate
     def test_subset_prints_nothing_in_observation_mode(self):
-        response = self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json'))
+        response = self._response("pytest")
         response["isObservation"] = True
         self._respond(response)
 
@@ -93,7 +147,7 @@ class AutoTest(CliTestCase):
 
     @responses.activate
     def test_subset_prints_nothing_while_the_model_is_in_training(self):
-        response = self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json'))
+        response = self._response("pytest")
         response["isBrainless"] = True
         self._respond(response)
 
