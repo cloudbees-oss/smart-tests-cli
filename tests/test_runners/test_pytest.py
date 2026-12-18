@@ -6,7 +6,7 @@ from unittest import TestCase, mock
 
 import responses  # type: ignore
 
-from smart_tests.test_runners.pytest import PytestJSONReportParser, _parse_pytest_nodeid
+from smart_tests.test_runners.pytest import PytestJSONReportParser, _parse_pytest_nodeid, _pytest_formatter, pytest_node_id
 from tests.cli_test_case import CliTestCase
 
 
@@ -77,6 +77,39 @@ tests/fooo/filenameonly_test.py
             {"type": "class", "name": "tests.fooo.func4_test"},
             {"type": "testcase", "name": "test_func6"},
         ])
+
+
+class PytestNodeIdTest(TestCase):
+    def test_round_trips_what_subset_pytest_parses(self):
+        for nodeid in ["tests/test_mod.py::TestClass::test__can_print_aaa", "tests/fooo/func4_test.py::test_func6"]:
+            self.assertEqual(pytest_node_id(_parse_pytest_nodeid(nodeid)), os.path.normpath(nodeid))
+
+    def test_same_ids_as_subset_pytest(self):
+        def tp(file, cls, case):
+            return [{"type": "file", "name": file}, {"type": "class", "name": cls}, {"type": "testcase", "name": case}]
+
+        for test_path in [
+            tp("tests/test_mod.py", "tests.test_mod", "test_x"),
+            tp("tests/test_mod.py", "tests.test_mod.TestClass", "test_x"),
+            # recorded without the module, as the GitHub App does
+            tp("tests/test_mod.py", "TestClass", "test_x"),
+            tp("test_top.py", "test_top", "test_x"),
+            tp("tests/test_mod.py", "", "test_x"),
+            tp("tests/test_mod.py", "tests.test_mod", "test_q[a b::c]"),
+            tp("tests/test_ü.py", "tests.test_ü.Test日本", "test_x[1.5]"),
+        ]:
+            self.assertEqual(pytest_node_id(test_path), _pytest_formatter(test_path), test_path)
+
+    def test_none_for_other_test_paths(self):
+        for test_path in [
+            [{"type": "file", "name": "tests/test_mod.py"}],
+            [{"type": "class", "name": "com.example.FooTest"}],
+            [{"type": "file", "name": "tests/test_mod.py"}, {"type": "testcase", "name": "test_x"}],
+            [{"type": "file", "name": "spec/a_spec.rb"}, {"type": "class", "name": "A"}, {"type": "testcase", "name": "t"}],
+            [{"type": "file", "name": "tests/test_mod.py"}, {"type": "class", "name": "A"}, {"type": "testcase", "name": ""}],
+            [],
+        ]:
+            self.assertIsNone(pytest_node_id(test_path), test_path)
 
 
 class PytestJSONReportParserLongreprTest(TestCase):
