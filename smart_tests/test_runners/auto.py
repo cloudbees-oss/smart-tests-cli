@@ -105,7 +105,7 @@ def subset(client: Subset):
     def output_handler(output: List[TestPath], rests: List[TestPath]):
         if not output:
             return
-        profile = client.cli_profile
+        profile = client.recorded_cli_profile
         kind = KIND_BY_PROFILE.get(profile) if profile else None
         if kind is None:
             reason = (f"subset auto doesn't support the {profile} profile yet" if profile

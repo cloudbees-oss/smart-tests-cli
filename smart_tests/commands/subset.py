@@ -211,7 +211,7 @@ class SubsetResult:
             summary=None,
             is_brainless: bool = False,
             is_observation: bool = False,
-            cli_profile: str | None = None):
+            recorded_cli_profile: str | None = None):
         self.subset = subset or []
         self.rest = rest or []
         self.subset_id = subset_id
@@ -219,7 +219,7 @@ class SubsetResult:
         self.is_brainless = is_brainless
         self.is_observation = is_observation
         # Only for an auto subset: the CLI profile recorded for the test framework, if any
-        self.cli_profile = cli_profile
+        self.recorded_cli_profile = recorded_cli_profile
 
     @classmethod
     def from_response(cls, response: Dict[str, Any]) -> 'SubsetResult':
@@ -230,7 +230,7 @@ class SubsetResult:
             summary=response.get("summary", {}),
             is_brainless=response.get("isBrainless", False),
             is_observation=response.get("isObservation", False),
-            cli_profile=response.get("cliProfile"),
+            recorded_cli_profile=response.get("recordedCliProfile"),
         )
 
     @classmethod
@@ -591,7 +591,7 @@ class Subset(TestPathWriter):
         self.output_handler = self._default_output_handler
         self.exclusion_output_handler = self._default_exclusion_output_handler
         # The CLI profile the server returned for an auto subset, set by run()
-        self.cli_profile: str | None = None
+        self.recorded_cli_profile: str | None = None
 
         raw_matrix = os.environ.get(MATRIX_KEY)
         if raw_matrix:
@@ -1057,7 +1057,7 @@ class Subset(TestPathWriter):
             subset_result = self._fallback_result()
         else:
             subset_result = self.request_subset()
-        self.cli_profile = subset_result.cli_profile
+        self.recorded_cli_profile = subset_result.recorded_cli_profile
 
         if len(subset_result.subset) == 0:
             if len(subset_result.rest) > 0 and self.client.is_pts_v2_enabled() and self.confidence is not None:

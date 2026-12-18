@@ -37,11 +37,11 @@ class AutoTest(CliTestCase):
             json=json if json is not None else self._response("pytest"),
             status=status)
 
-    def _response(self, cli_profile):
+    def _response(self, recorded_cli_profile):
         """The stored paths of every shape, to skip, and the profile the server returns"""
         response = self.load_json_from_file(self.test_files_dir.joinpath('subset_response.json'))
-        if cli_profile is not None:
-            response["cliProfile"] = cli_profile
+        if recorded_cli_profile is not None:
+            response["recordedCliProfile"] = recorded_cli_profile
         return response
 
     def _assert_no_subset_request(self):
@@ -100,7 +100,7 @@ class AutoTest(CliTestCase):
     def test_subset_prints_only_the_header_when_every_test_is_dropped(self):
         self._respond({"testPaths": [[{"type": "class", "name": "com.example.BarTest"}]],
                        "rest": [[{"type": "class", "name": "com.example.FooTest"}]],
-                       "subsettingId": 456, "cliProfile": "pytest"})
+                       "subsettingId": 456, "recordedCliProfile": "pytest"})
 
         result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
