@@ -216,3 +216,122 @@ class TestsTest(CliTestCase):
 
         self.assert_success(result)
         self.assertIn("Total test duration is 0.", result.output)
+
+
+class RecordTestsFromGithubActionsTest(CliTestCase):
+    report = str(Path(__file__).parent.joinpath('../../data/pytest/report.xml').resolve())
+
+    # Environment presented by a GitHub Actions job, as in the subset --from-github-actions tests.
+    github_actions_env = {
+        "SMART_TESTS_TOKEN": CliTestCase.smart_tests_token,
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_RUN_ID": "12345678",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_REPOSITORY": "cloudbees-oss/smart-tests-cli",
+        "GITHUB_JOB": "unit-tests",
+        "RUNNER_NAME": "GitHub Actions 1",
+    }
+
+    # The githubActions object every request sends instead of a session ID
+    job = {
+        "githubActionsJobName": "unit-tests",
+        "githubActionsRunAttempt": "1",
+        "githubActionsRunId": "12345678",
+        "githubActionsRunnerName": "GitHub Actions 1",
+        "repositoryName": "smart-tests-cli",
+        "repositoryOwner": "cloudbees-oss",
+    }
+
+    def github_actions_url(self, name):
+        return f"{get_base_url()}/intake/organizations/{self.organization}/workspaces/{self.workspace}" \
+            f"/github_actions/{name}"
+
+    def answer_github_actions(self, status=200):
+        responses.add(
+            responses.POST,
+            self.github_actions_url("events"),
+            json={"build": {"id": 456, "build": self.build_name, "createdAt": "2999-01-01T00:00:00.000+00:00"},
+                  "testSession": {"id": self.session_id, "buildId": 456, "buildNumber": self.build_name,
+                                  "isObservation": False}} if status == 200 else {"reason": "no"},
+            status=status)
+        responses.add(responses.POST, self.github_actions_url("test_result_file"), status=200)
+
+    def events_payload(self):
+        return json.loads(gzip.decompress(self.find_request('/github_actions/events').request.body).decode())
+
+    @responses.activate
+    @mock.patch.dict(os.environ, github_actions_env, clear=True)
+    def test_records_into_the_jobs_session(self):
+        self.answer_github_actions()
+
+        result = self.cli('record', 'tests', 'pytest', '--from-github-actions', self.report, mix_stderr=False)
+
+        self.assert_success(result)
+        payload = self.events_payload()
+        self.assertEqual(payload["githubActions"], self.job)
+        self.assertTrue(payload["events"])
+        upload = self.find_request('/github_actions/test_result_file').request
+        body = upload.body if isinstance(upload.body, bytes) else upload.body.read()
+        self.assertIn(b'name="githubActions"', body)
+        self.assertIn(json.dumps(self.job).encode(), body)
+        # No session or build to look up: the session's build may be created by the events request itself, so the
+        # report is recorded whatever its age.
+        self.assertFalse([c for c in responses.calls if c.request.method == "GET" and "/builds/" in c.request.url])
+        self.assertIn(f"{self.build_name}(test session {self.session_id})", result.stdout)
+
+    @responses.activate
+    @mock.patch.dict(os.environ, {**github_actions_env, "SMART_TEST_GITHUB_ACTIONS_MATRIX": '{"os": "linux"}'},
+                     clear=True)
+    def test_sends_the_matrix_as_flavors(self):
+        self.answer_github_actions()
+
+        result = self.cli('record', 'tests', 'pytest', '--from-github-actions', self.report, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(self.events_payload()["githubActions"]["flavors"], {"os": "linux"})
+
+    @responses.activate
+    @mock.patch.dict(os.environ, github_actions_env, clear=True)
+    def test_an_api_error_records_nothing_and_exits_0(self):
+        for status in (422, 500):
+            with self.subTest(status=status):
+                responses.reset()
+                self.answer_github_actions(status)
+
+                result = self.cli('record', 'tests', 'pytest', '--from-github-actions', self.report, mix_stderr=False)
+
+                self.assert_success(result)
+                self.assertNotIn("recorded tests for build", result.stdout)
+
+    @responses.activate
+    @mock.patch.dict(os.environ, github_actions_env, clear=True)
+    def test_with_session_is_an_error(self):
+        result = self.cli('record', 'tests', 'pytest', '--from-github-actions', '--session', self.session, self.report,
+                          mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("--from-github-actions cannot be used with --session", result.stderr)
+
+    @responses.activate
+    @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token}, clear=True)
+    def test_outside_github_actions_is_an_error(self):
+        result = self.cli('record', 'tests', 'pytest', '--from-github-actions', self.report, mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("--from-github-actions requires running inside GitHub Actions", result.stderr)
+
+    @responses.activate
+    @mock.patch.dict(os.environ, {k: v for k, v in github_actions_env.items() if k != "GITHUB_JOB"}, clear=True)
+    def test_a_missing_variable_is_an_error(self):
+        result = self.cli('record', 'tests', 'pytest', '--from-github-actions', self.report, mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("required environment variable(s) not set: GITHUB_JOB", result.stderr)
+
+    @responses.activate
+    @mock.patch.dict(os.environ, {"SMART_TESTS_TOKEN": CliTestCase.smart_tests_token}, clear=True)
+    def test_neither_session_nor_from_github_actions_is_an_error(self):
+        result = self.cli('record', 'tests', 'pytest', self.report, mix_stderr=False)
+
+        self.assert_exit_code(result, 1)
+        self.assertIn("Missing option '--session'", result.stderr)
