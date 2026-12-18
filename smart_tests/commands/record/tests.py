@@ -292,9 +292,10 @@ class RecordTests:
         self.metadata_builder = CaseEvent.default_data_builder()
 
     def sub_path(self, name: str) -> str:
-        """Where to send `name` (events, test_result_file): the session's, or with --from-github-actions the job's."""
+        """Where to send `name` (events, test_result_file): the session's. With --from-github-actions there is no
+        session ID: the request sends the job, and Smart Tests ignores the placeholder IDs in the path."""
         if self.github_actions_job:
-            return f"github_actions/{name}"
+            return f"{GITHUB_ACTIONS_SESSION_PLACEHOLDER}/{name}"
         assert self.session is not None
         return self.session.subpath(name)
 
@@ -638,6 +639,10 @@ def summarize_case_events(events: Iterable[CaseEventType]) -> Tuple[int, int, in
 
     return test_count, success_count, fail_count, duration / 60   # sec to min
 
+
+# The session path of record tests --from-github-actions, which has no session ID: the requests send the job instead,
+# and Smart Tests ignores these placeholder IDs
+GITHUB_ACTIONS_SESSION_PLACEHOLDER = "builds/-/test_sessions/0"
 
 # if we fail to determine the timestamp of the build, we err on the side of collecting more test reports
 # than no test reports, so we use the 'epoch' timestamp

@@ -243,8 +243,9 @@ class RecordTestsFromGithubActionsTest(CliTestCase):
     }
 
     def github_actions_url(self, name):
+        # The session's own path, with placeholder IDs: there is no session ID
         return f"{get_base_url()}/intake/organizations/{self.organization}/workspaces/{self.workspace}" \
-            f"/github_actions/{name}"
+            f"/builds/-/test_sessions/0/{name}"
 
     def answer_github_actions(self, status=200):
         responses.add(
@@ -257,7 +258,7 @@ class RecordTestsFromGithubActionsTest(CliTestCase):
         responses.add(responses.POST, self.github_actions_url("test_result_file"), status=200)
 
     def events_payload(self):
-        return json.loads(gzip.decompress(self.find_request('/github_actions/events').request.body).decode())
+        return json.loads(gzip.decompress(self.find_request('/builds/-/test_sessions/0/events').request.body).decode())
 
     @responses.activate
     @mock.patch.dict(os.environ, github_actions_env, clear=True)
@@ -270,7 +271,7 @@ class RecordTestsFromGithubActionsTest(CliTestCase):
         payload = self.events_payload()
         self.assertEqual(payload["githubActions"], self.job)
         self.assertTrue(payload["events"])
-        upload = self.find_request('/github_actions/test_result_file').request
+        upload = self.find_request('/builds/-/test_sessions/0/test_result_file').request
         body = upload.body if isinstance(upload.body, bytes) else upload.body.read()
         self.assertIn(b'name="githubActions"', body)
         self.assertIn(json.dumps(self.job).encode(), body)
