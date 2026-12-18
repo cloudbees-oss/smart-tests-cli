@@ -661,20 +661,18 @@ def tests(
                                        "\nPlease check whether the test duration times in report files are correct.", "yellow"))
 
             url = self._get_test_session_url()
-            click.echo(
-                "\nVisit {} to view uploaded test results "
-                "(or run `launchable inspect tests --test-session-id {}`)".format(url, self.test_session_id))
-
-        def _get_test_session_url(self) -> str:
-            cbp_workspace = client.get_cbp_workspace()
-            if cbp_workspace:
-                org_cbp_id, ws_cbp_id = cbp_workspace
-                url = "https://cloudbees.io/{}/{}/smart-tests/data/test-sessions/{}".format(
-                    org_cbp_id, ws_cbp_id, self.test_session_id)
+            inspect_hint = "run `launchable inspect tests --test-session-id {}`".format(self.test_session_id)
+            if url:
+                click.echo("\nVisit {} to view uploaded test results (or {})".format(url, inspect_hint))
             else:
-                url = "https://app.launchableinc.com/organizations/{}/workspaces/{}/test-sessions/{}".format(
-                    org, workspace, self.test_session_id)
-            return url
+                click.echo("\nTo view uploaded test results, {}".format(inspect_hint))
+
+        def _get_test_session_url(self) -> Optional[str]:
+            if client.get_cbp_workspace():
+                # None when the organization has no CBP domain yet: there is no link to show
+                return client.get_cbp_url("/smart-tests/data/test-sessions/{}".format(self.test_session_id))
+            return "https://app.launchableinc.com/organizations/{}/workspaces/{}/test-sessions/{}".format(
+                org, workspace, self.test_session_id)
 
     context.obj = RecordTests(dry_run=context.obj.dry_run)
 
