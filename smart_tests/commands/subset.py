@@ -95,6 +95,18 @@ def detect_github_action_context(env: Mapping[str, str]) -> dict[str, str] | Non
     }
 
 
+def github_actions_flavors(env: Mapping[str, str]) -> dict[str, str]:
+    """The job's matrix from SMART_TEST_GITHUB_ACTIONS_MATRIX (JSON), as flavors. Anything else is no flavors."""
+    raw_matrix = env.get(MATRIX_KEY)
+    if not raw_matrix:
+        return {}
+    try:
+        matrix = json.loads(raw_matrix)
+        return {str(k): str(v) for k, v in matrix.items()} if isinstance(matrix, dict) else {}
+    except (ValueError, AttributeError):
+        return {}
+
+
 class JenkinsContextError(Exception):
     """Raised when running inside Jenkins but the environment is missing or malformed."""
 
@@ -593,15 +605,7 @@ class Subset(TestPathWriter):
         # The CLI profile the server returned for an auto subset, set by run()
         self.recorded_cli_profile: str | None = None
 
-        raw_matrix = os.environ.get(MATRIX_KEY)
-        if raw_matrix:
-            try:
-                matrix = json.loads(raw_matrix)
-                self.flavors = {str(k): str(v) for k, v in matrix.items()} if isinstance(matrix, dict) else {}
-            except (ValueError, AttributeError):
-                self.flavors = {}
-        else:
-            self.flavors = {}
+        self.flavors = github_actions_flavors(os.environ)
 
     def _default_output_handler(self, output: list[TestPath], rests: list[TestPath]):
         if self.rest:
