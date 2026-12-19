@@ -19,7 +19,7 @@ import smart_tests.args4p.converters as converters
 import smart_tests.args4p.typer as typer
 from smart_tests.utils.authentication import ensure_org_workspace
 from smart_tests.utils.env_keys import REPORT_ERROR_KEY
-from smart_tests.utils.session import SessionId, get_session
+from smart_tests.utils.session import SessionId, TestSession, get_session, test_session_from_response
 from smart_tests.utils.tracking import Tracking, TrackingClient
 
 from ...app import Application
@@ -243,13 +243,17 @@ class RecordTests:
 
         try:
             if github_actions_job is not None:
-                session = resolve_github_actions_session(github_actions_job, self.client)
+                # The call answers with the session itself, so there is nothing more to get
+                session, test_session = resolve_github_actions_session(github_actions_job, self.client)
                 # The session's build may have been created just now, by the call above (when the job's subset
-                # didn't run), so its creation time says nothing about the reports: record them all.
+                # didn't run), so its creation time says nothing about the reports: record them all, without
+                # looking the build up.
                 is_allow_test_before_build = True
-            assert session is not None
-            test_session = get_session(session, self.client)
-            self.record_start_at = get_record_start_at(session, self.client)
+                self.record_start_at = INVALID_TIMESTAMP
+            else:
+                assert session is not None
+                test_session = get_session(session, self.client)
+                self.record_start_at = get_record_start_at(session, self.client)
 
             test_session_id = test_session.id
             build_name = test_session.build_name
@@ -621,7 +625,7 @@ def summarize_case_events(events: Iterable[CaseEventType]) -> Tuple[int, int, in
 INVALID_TIMESTAMP = datetime.datetime.fromtimestamp(0)
 
 
-def resolve_github_actions_session(job: Dict[str, str], client: SmartTestsClient) -> SessionId:
+def resolve_github_actions_session(job: Dict[str, str], client: SmartTestsClient) -> Tuple[SessionId, TestSession]:
     """The test session of the GitHub Actions job `job` (from detect_github_action_context), from the same fields a
     `subset --from-github-actions` request sends, so both get the same session."""
     payload: Dict[str, Any] = {
@@ -637,8 +641,8 @@ def resolve_github_actions_session(job: Dict[str, str], client: SmartTestsClient
         payload["flavors"] = flavors
     res = client.request("post", "github_actions/test_session", payload=payload)
     res.raise_for_status()
-    body = res.json()
-    return SessionId(f"builds/{body['buildNumber']}/test_sessions/{body['id']}")
+    test_session = test_session_from_response(res.json())
+    return SessionId(f"builds/{test_session.build_name}/test_sessions/{test_session.id}"), test_session
 
 
 def get_record_start_at(session: SessionId, client: SmartTestsClient):

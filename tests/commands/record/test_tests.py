@@ -248,13 +248,6 @@ class RecordTestsFromGithubActionsTest(CliTestCase):
     @mock.patch.dict(os.environ, github_actions_env, clear=True)
     def test_records_into_the_jobs_session(self):
         self.answer_github_actions_session()
-        # A build created after the report was written: with --from-github-actions the report is still recorded,
-        # since the call above may have created the build.
-        responses.replace(
-            responses.GET,
-            f"{get_base_url()}/intake/organizations/{self.organization}/workspaces/{self.workspace}/builds/{self.build_name}",
-            json={'createdAt': "2999-01-01T00:00:00.000+00:00", 'id': 123, "build": self.build_name},
-            status=200)
 
         result = self.cli('record', 'tests', 'pytest', '--from-github-actions', self.report, mix_stderr=False)
 
@@ -270,7 +263,10 @@ class RecordTestsFromGithubActionsTest(CliTestCase):
         })
         events = self.find_request(f'/builds/{self.build_name}/test_sessions/{self.session_id}/events')
         self.assertTrue(json.loads(gzip.decompress(events.request.body).decode())["events"])
-        self.assertIn(f"(test session {self.session_id})", result.stdout)
+        # The call above answers with the session, so neither it nor its build is looked up. The build may have
+        # been created by that call, so the report is recorded whatever its age.
+        self.assertFalse([c for c in responses.calls if c.request.method == "GET" and "/builds/" in c.request.url])
+        self.assertIn(f"{self.build_name}(test session {self.session_id})", result.stdout)
 
     @responses.activate
     @mock.patch.dict(os.environ, {**github_actions_env, "SMART_TEST_GITHUB_ACTIONS_MATRIX": '{"os": "linux"}'},
