@@ -4,6 +4,7 @@
 import re
 import sys
 from dataclasses import dataclass
+from typing import Any
 
 import click
 from requests import HTTPError
@@ -95,8 +96,11 @@ def get_session(session: SessionId, client: SmartTestsClient) -> TestSession:
             sys.exit(1)
         raise
 
-    test_session = res.json()
+    return test_session_from_response(res.json())
 
+
+def test_session_from_response(test_session: Any) -> TestSession:
+    """The TestSession in a test session response from Smart Tests."""
     return TestSession(
         id=test_session.get("id"),
         build_id=test_session.get("buildId"),
