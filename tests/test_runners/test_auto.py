@@ -19,6 +19,13 @@ GITHUB_ACTIONS_ENV = {
     "RUNNER_NAME": "GitHub Actions 1",
 }
 
+
+def go_path(package, name, *subtests):
+    """A Go test path as `record tests go-test` stores it: the last package segment, the test, its subtests"""
+    return [{"type": "class", "name": package}, {"type": "testcase", "name": name}] + \
+        [{"type": "subtest", "name": s} for s in subtests]
+
+
 # The command CI-aaS runs
 SUBSET_AUTO = ("subset", "auto", "--from-github-actions", "--get-tests-from-previous-sessions",
                "--output-exclusion-rules")
@@ -123,14 +130,80 @@ class AutoTest(CliTestCase):
 
     @responses.activate
     def test_subset_prints_nothing_for_an_unsupported_profile(self):
-        self._respond(self._response("go-test"))
+        self._respond(self._response("cypress"))
 
         result = self.cli(*SUBSET_AUTO, mix_stderr=False)
 
         self.assert_success(result)
         self.assertEqual(result.stdout, "")
-        self.assertIn("subset auto doesn't support the go-test profile yet, so all 22 tests to skip will run.",
+        self.assertIn("subset auto doesn't support the cypress profile yet, so all 22 tests to skip will run.",
                       result.stderr)
+
+    def _respond_go(self, to_skip, to_run=(go_path("other", "TestRun"),)):
+        # With --output-exclusion-rules, the tests to skip are the subset's rest. With no test to run, nothing is
+        # printed, so there is one by default.
+        self._respond({"testPaths": list(to_run), "rest": list(to_skip), "subsettingId": 456,
+                       "recordedCliProfile": "go-test"})
+
+    @responses.activate
+    def test_subset_prints_package_and_test_names_for_go(self):
+        self._respond_go([
+            go_path("store", "TestFoo"),
+            [{"type": "file", "name": "pkg/store/x_test.go"}] + go_path("store", "TestBar"),
+            go_path("http", "ExampleServe"),
+        ])
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "# smart-tests kind=go\nstore TestFoo\nstore TestBar\nhttp ExampleServe\n")
+        self.assertNotIn("can't turn into", result.stderr)
+
+    @responses.activate
+    def test_subset_go_never_prints_a_subtest_or_a_parent_whose_subtest_runs(self):
+        # Skipping TestA would also skip its subtest z, which has to run
+        self._respond_go([
+            go_path("store", "TestA", "x"),
+            go_path("store", "TestA"),
+            go_path("store", "TestB"),
+            go_path("store", "TestB", "y"),
+        ], to_run=[go_path("store", "TestA", "z")])
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "# smart-tests kind=go\nstore TestB\n")
+        self.assertIn("3 of 4 tests to skip have a test path that subset auto can't turn into a go test ID. They will run.",
+                      result.stderr)
+
+    @responses.activate
+    def test_subset_go_drops_names_the_plugin_rejects(self):
+        self._respond_go([
+            go_path("store", "helper"),
+            go_path("my pkg", "TestA"),
+            go_path("store", "Test.*"),
+            go_path("#store", "TestA"),
+            go_path("store", "TestOK"),
+        ])
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "# smart-tests kind=go\nstore TestOK\n")
+        self.assertIn("4 of 5 tests to skip", result.stderr)
+
+    @responses.activate
+    def test_subset_go_prints_a_test_once(self):
+        self._respond_go([
+            go_path("store", "TestA"),
+            [{"type": "file", "name": "a_test.go"}] + go_path("store", "TestA"),
+        ])
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "# smart-tests kind=go\nstore TestA\n")
+        self.assertNotIn("can't turn into", result.stderr)
 
     @responses.activate
     def test_subset_sends_auto_with_zero_input_subsetting(self):

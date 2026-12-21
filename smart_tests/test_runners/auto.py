@@ -1,5 +1,6 @@
+import re
 import sys
-from typing import List
+from typing import List, Set, Tuple
 
 import click
 
@@ -19,7 +20,11 @@ KIND_BY_PROFILE = {
     'ant': 'class',
     'jest': 'file',
     'vitest': 'file',
+    'go-test': 'go',
 }
+
+# A top-level Go test: go test skips tests by name, and a subtest can't share a -skip pattern with them
+GO_TEST_NAME = re.compile(r'(Test|Example|Fuzz)\w*')
 
 
 def header(kind: str) -> str:
@@ -35,6 +40,7 @@ def auto_test_id(test_path: TestPath, kind: str) -> str | None:
     - kind `pytest`: the node ID of a file, a class and a test case, with a .py file
     - kind `class`: the name of a class
     - kind `file`: a file, as it was recorded
+    - kind `go`: the package as recorded (the last segment of its import path), a space, and a top-level test
 
     None if the test path doesn't have the shape of its kind, and for an ID that can't be one plain line.
     """
@@ -44,12 +50,48 @@ def auto_test_id(test_path: TestPath, kind: str) -> str | None:
         test_id = pytest_node_id(test_path)
     elif kind in ('class', 'file') and types == [kind]:
         test_id = test_path[0].get('name')
+    elif kind == 'go':
+        test_id = _go_test_id(test_path)
     else:
         test_id = None
 
     if not _is_plain_line(test_id):
         return None
     return test_id
+
+
+def _go_package_and_test(test_path: TestPath) -> List[Tuple[str, str]]:
+    """The (type, name) of each part of a Go test path but its file, which says nothing the package doesn't."""
+    return [(c.get('type') or '', c.get('name') or '') for c in test_path if c.get('type') != 'file']
+
+
+def _go_test_id(test_path: TestPath) -> str | None:
+    parts = _go_package_and_test(test_path)
+    if [t for t, _ in parts] != ['class', 'testcase']:
+        return None
+    (_, package), (_, name) = parts
+    if not package or package.split() != [package] or package.startswith('#') or not GO_TEST_NAME.fullmatch(name):
+        return None
+    return f"{package} {name}"
+
+
+def go_test_ids(output: List[TestPath], rests: List[TestPath]) -> List[str]:
+    """
+    The Go test IDs to print for the tests to skip, each once. Skipping a test skips its subtests, so a test with
+    a subtest in the tests to run isn't printed, and neither is any subtest.
+    """
+    running_subtests: Set[Tuple[str, str]] = set()
+    for test_path in rests:
+        parts = _go_package_and_test(test_path)
+        if len(parts) > 2 and parts[2][0] == 'subtest':
+            running_subtests.add((parts[0][1], parts[1][1]))
+    ids: List[str] = []
+    for test_path in output:
+        test_id = auto_test_id(test_path, 'go')
+        if test_id is None or tuple(test_id.split(' ', 1)) in running_subtests or test_id in ids:
+            continue
+        ids.append(test_id)
+    return ids
 
 
 def _is_plain_line(test_id: str | None) -> bool:
@@ -85,9 +127,11 @@ def subset(client: Subset):
 
     The server returns the recorded CLI profile (the session's own, else the latest one in its test
     suite), which decides the kind of test ID: 'pytest' (node IDs) for pytest, 'class' (class names) for
-    Maven, Gradle and Ant, or 'file' (files) for Jest and Vitest. Prints a first line
+    Maven, Gradle and Ant, 'file' (files) for Jest and Vitest, or 'go' ('<package> <TestName>', the package
+    as go-test records it: the last segment of its import path) for go-test. Prints a first line
     '# smart-tests kind=<kind>', then one test ID per line for the tests to skip. A test whose test path
-    doesn't fit the kind isn't printed, so it runs. It prints nothing for any other profile, before any
+    doesn't fit the kind isn't printed, so it runs. Neither is a Go subtest, nor a Go test with a subtest to
+    run, since skipping a Go test skips its subtests. It prints nothing for any other profile, before any
     results are recorded, with no tests to skip, and when the subset has no test to run.
     """
 
@@ -113,8 +157,13 @@ def subset(client: Subset):
             click.echo(f"Warning: {reason}, so all {len(output)} tests to skip will run.", err=True)
             return
 
-        lines = [line for line in (auto_test_id(tp, kind) for tp in output) if line is not None]
-        dropped = len(output) - len(lines)
+        if kind == 'go':
+            lines = go_test_ids(output, rests)
+            # A test printed once for two of its test paths isn't dropped
+            dropped = len([tp for tp in output if auto_test_id(tp, kind) not in lines])
+        else:
+            lines = [line for line in (auto_test_id(tp, kind) for tp in output) if line is not None]
+            dropped = len(output) - len(lines)
         if dropped:
             click.echo(
                 f"Warning: {dropped} of {len(output)} tests to skip have a test path that subset auto can't turn "
