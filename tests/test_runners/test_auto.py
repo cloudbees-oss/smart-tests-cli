@@ -139,6 +139,18 @@ class AutoTest(CliTestCase):
         self.assertIn("subset auto doesn't support the cypress profile yet, so all 22 tests to skip will run.",
                       result.stderr)
 
+    @responses.activate
+    def test_subset_never_prints_an_id_that_a_test_to_run_also_has(self):
+        # A class recorded twice, once to skip and once to run: skipping it would skip the one to run
+        self._respond({"testPaths": [[{"type": "class", "name": "com.example.A"}]],
+                       "rest": [[{"type": "class", "name": "com.example.A"}], [{"type": "class", "name": "com.example.B"}]],
+                       "subsettingId": 456, "recordedCliProfile": "maven"})
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "# smart-tests kind=class\ncom.example.B\n")
+
     def _respond_go(self, to_skip, to_run=(go_path("other", "TestRun"),)):
         # With --output-exclusion-rules, the tests to skip are the subset's rest. With no test to run, nothing is
         # printed, so there is one by default.

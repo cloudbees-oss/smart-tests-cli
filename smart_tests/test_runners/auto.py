@@ -1,6 +1,6 @@
 import re
 import sys
-from typing import List, Set, Tuple
+from typing import List
 
 import click
 
@@ -60,43 +60,22 @@ def auto_test_id(test_path: TestPath, kind: str) -> str | None:
     return test_id
 
 
-def _go_package_and_test(test_path: TestPath) -> List[Tuple[str, str]]:
-    """The (type, name) of each part of a Go test path but its file, which says nothing the package doesn't."""
-    return [(c.get('type') or '', c.get('name') or '') for c in test_path if c.get('type') != 'file']
-
-
 def _go_test_id(test_path: TestPath) -> str | None:
-    parts = _go_package_and_test(test_path)
-    if [t for t, _ in parts] != ['class', 'testcase']:
+    # The file says nothing the package doesn't. A subtest has no ID: it can't share a -skip pattern.
+    parts = [c for c in test_path if c.get('type') != 'file']
+    if [c.get('type') for c in parts] != ['class', 'testcase']:
         return None
-    (_, package), (_, name) = parts
+    package, name = parts[0].get('name') or '', parts[1].get('name') or ''
     if not package or package.split() != [package] or package.startswith('#') or not GO_TEST_NAME.fullmatch(name):
         return None
     return f"{package} {name}"
 
 
-def go_test_ids(output: List[TestPath], rests: List[TestPath]) -> Tuple[List[str], int]:
-    """
-    The Go test IDs to print for the tests to skip, each once, and how many tests to skip aren't printed.
-    An ID has no file, and skipping a test skips its subtests. So a test isn't printed when any path in the
-    tests to run has its package and test (a subtest, or the same test under another file), and no subtest is.
-    """
-    running: Set[Tuple[str, str]] = set()
-    for test_path in rests:
-        parts = _go_package_and_test(test_path)
-        if [t for t, _ in parts[:2]] == ['class', 'testcase']:
-            running.add((parts[0][1], parts[1][1]))
-    ids: List[str] = []
-    printed: Set[str] = set()
-    dropped = 0
-    for test_path in output:
-        test_id = auto_test_id(test_path, 'go')
-        if test_id is None or tuple(test_id.split(' ', 1)) in running:
-            dropped += 1
-        elif test_id not in printed:
-            printed.add(test_id)
-            ids.append(test_id)
-    return ids, dropped
+def covering_test_id(test_path: TestPath, kind: str) -> str | None:
+    """The test ID whose skipping also skips this test: its own, or for a Go subtest its top-level test's."""
+    if kind == 'go':
+        test_path = [c for c in test_path if c.get('type') != 'subtest']
+    return auto_test_id(test_path, kind)
 
 
 def _is_plain_line(test_id: str | None) -> bool:
@@ -135,9 +114,9 @@ def subset(client: Subset):
     Maven, Gradle and Ant, 'file' (files) for Jest and Vitest, or 'go' ('<package> <TestName>', the package
     as go-test records it: the last segment of its import path) for go-test. Prints a first line
     '# smart-tests kind=<kind>', then one test ID per line for the tests to skip. A test whose test path
-    doesn't fit the kind isn't printed, so it runs. Neither is a Go subtest, nor a Go test with any path to
-    run (a subtest, or the same test under another file), since skipping a Go test skips its subtests. It
-    prints nothing for any other profile, before any results are recorded, with no tests to skip, and when
+    doesn't fit the kind isn't printed, so it runs. Neither is a Go subtest, nor an ID that a test to run
+    also has, for example a Go test with a subtest to run (skipping a Go test skips its subtests). It prints
+    nothing for any other profile, before any results are recorded, with no tests to skip, and when
     the subset has no test to run.
     """
 
@@ -163,12 +142,12 @@ def subset(client: Subset):
             click.echo(f"Warning: {reason}, so all {len(output)} tests to skip will run.", err=True)
             return
 
-        if kind == 'go':
-            # A test printed once for two of its test paths isn't dropped
-            lines, dropped = go_test_ids(output, rests)
-        else:
-            lines = [line for line in (auto_test_id(tp, kind) for tp in output) if line is not None]
-            dropped = len(output) - len(lines)
+        # An ID that a test to run also has (a Go test with a subtest to run, a test recorded twice) would skip it
+        running = {covering_test_id(tp, kind) for tp in rests}
+        ids = [auto_test_id(tp, kind) for tp in output]
+        dropped = len([i for i in ids if i is None or i in running])
+        # Each ID once: a test printed once for two of its test paths isn't dropped
+        lines = list(dict.fromkeys(i for i in ids if i is not None and i not in running))
         if dropped:
             click.echo(
                 f"Warning: {dropped} of {len(output)} tests to skip have a test path that subset auto can't turn "
