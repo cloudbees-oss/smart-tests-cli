@@ -1,5 +1,6 @@
 import os
-from typing import BinaryIO, Dict, Optional, Tuple, Union
+from typing import BinaryIO, Dict, NamedTuple, Optional, Tuple, Union
+from urllib.parse import quote
 
 import click
 import requests
@@ -11,6 +12,14 @@ from launchable.utils.tracking import Tracking, TrackingClient  # type: ignore
 from ..app import Application
 from .authentication import ensure_org_workspace
 from .env_keys import REPORT_ERROR_KEY
+
+CBP_BASE_URL = "https://cloudbees.io"
+
+
+class CbpWorkspace(NamedTuple):
+    org_id: str
+    workspace_id: str
+    org_domain: Optional[str]  # None when the organization has no CBP domain yet
 
 
 class LaunchableClient:
@@ -25,7 +34,7 @@ class LaunchableClient:
         self.tracking_client = tracking_client
         self.organization, self.workspace = ensure_org_workspace()
         self._workspace_state_cache: Optional[Dict[str, Union[str, bool]]] = None
-        self._cbp_workspace_cache: Optional[Tuple[str, str]] = None
+        self._cbp_workspace_cache: Optional[CbpWorkspace] = None
 
     def request(
         self,
@@ -107,9 +116,9 @@ class LaunchableClient:
         state = self._get_workspace_state()
         return state.get('pts_v2', False)
 
-    def get_cbp_workspace(self) -> Optional[Tuple[str, str]]:
+    def get_cbp_workspace(self) -> Optional[CbpWorkspace]:
         """
-        Returns (org_cbp_id, workspace_cbp_id) if this is a CBP workspace, else None.
+        Returns the CBP ids and the organization's CBP domain if this is a CBP workspace, else None.
         """
         state = self._get_workspace_state()
         if not state.get('is_cbp_workspace', False):
@@ -122,11 +131,31 @@ class LaunchableClient:
             res = self.request("get", "cbp-workspace")
             res.raise_for_status()
             data = res.json()
-            self._cbp_workspace_cache = (data['organizationCbpId'], data['workspaceCbpId'])
+            self._cbp_workspace_cache = CbpWorkspace(
+                org_id=data['organizationCbpId'],
+                workspace_id=data['workspaceCbpId'],
+                org_domain=data.get('organizationCbpDomain'),
+            )
             return self._cbp_workspace_cache
         except Exception as e:
             self.print_exception_and_recover(e, "Failed to get CBP workspace info")
             return None
+
+    def get_cbp_url(self, path: str) -> Optional[str]:
+        """
+        <base>/<domain>[/<workspace id>]<path> for a CBP workspace, mirroring the server's
+        UrlUtil.cbpWorkspaceUrl. The workspace id is left out for the organization's default workspace.
+
+        Returns None if this isn't a CBP workspace or the organization has no domain yet, because
+        there is no address that works; callers leave the link out.
+        """
+        cbp = self.get_cbp_workspace()
+        if not cbp or not cbp.org_domain:
+            return None
+        segments = [quote(cbp.org_domain, safe="")]
+        if cbp.workspace_id.lower() != cbp.org_id.lower():
+            segments.append(quote(cbp.workspace_id, safe=""))
+        return "{}/{}{}".format(CBP_BASE_URL, "/".join(segments), path)
 
     def _get_workspace_state(self) -> dict:
         """

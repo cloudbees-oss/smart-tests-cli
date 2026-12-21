@@ -2,7 +2,7 @@ import json
 import sys
 from abc import ABCMeta, abstractmethod
 from http import HTTPStatus
-from typing import List
+from typing import List, Optional
 
 import click
 from tabulate import tabulate
@@ -92,16 +92,13 @@ class TestResultJSONDisplay(TestResultAbstractDisplay):
         result_json["test_session_app_url"] = self._get_test_session_url()
         click.echo(json.dumps(result_json, indent=2))
 
-    def _get_test_session_url(self) -> str:
-        cbp_workspace = self._client.get_cbp_workspace()
-        if cbp_workspace:
-            org_cbp_id, ws_cbp_id = cbp_workspace
-            return "https://cloudbees.io/{}/{}/smart-tests/data/test-sessions/{}".format(
-                org_cbp_id, ws_cbp_id, self._results._test_session_id)
-        else:
-            org, workspace = ensure_org_workspace()
-            return "https://app.launchableinc.com/organizations/{}/workspaces/{}/test-sessions/{}".format(
-                org, workspace, self._results._test_session_id)
+    def _get_test_session_url(self) -> Optional[str]:
+        if self._client.get_cbp_workspace():
+            # None when the organization has no CBP domain yet: there is no link to show
+            return self._client.get_cbp_url("/smart-tests/data/test-sessions/{}".format(self._results._test_session_id))
+        org, workspace = ensure_org_workspace()
+        return "https://app.launchableinc.com/organizations/{}/workspaces/{}/test-sessions/{}".format(
+            org, workspace, self._results._test_session_id)
 
 
 class TestResultTableDisplay(TestResultAbstractDisplay):
