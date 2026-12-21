@@ -143,11 +143,22 @@ def subset(client: Subset):
             return
 
         # An ID that a test to run also has (a Go test with a subtest to run, a test recorded twice) would skip it
-        running = {covering_test_id(tp, kind) for tp in rests}
-        ids = [auto_test_id(tp, kind) for tp in output]
-        dropped = len([i for i in ids if i is None or i in running])
-        # Each ID once: a test printed once for two of its test paths isn't dropped
-        lines = list(dict.fromkeys(i for i in ids if i is not None and i not in running))
+        running = set()
+        for test_path in rests:
+            running.add(covering_test_id(test_path, kind))
+
+        lines: List[str] = []
+        printed = set()
+        dropped = 0
+        for test_path in output:
+            test_id = auto_test_id(test_path, kind)
+            if test_id is None or test_id in running:
+                dropped += 1
+            elif test_id not in printed:
+                # Each ID once: a test printed once for two of its test paths isn't dropped
+                printed.add(test_id)
+                lines.append(test_id)
+
         if dropped:
             click.echo(
                 f"Warning: {dropped} of {len(output)} tests to skip have a test path that subset auto can't turn "
