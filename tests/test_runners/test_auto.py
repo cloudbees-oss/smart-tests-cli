@@ -177,6 +177,24 @@ class AutoTest(CliTestCase):
                       result.stderr)
 
     @responses.activate
+    def test_subset_go_never_prints_a_test_that_runs_under_another_file(self):
+        # The printed ID has no file, so a test to run under another file would be skipped with it
+        self._respond_go([
+            [{"type": "file", "name": "pkg/store/x_test.go"}] + go_path("store", "TestA"),
+            go_path("store", "TestB"),
+            go_path("store", "TestC"),
+        ], to_run=[
+            [{"type": "file", "name": "internal/store/x_test.go"}] + go_path("store", "TestA"),
+            [{"type": "file", "name": "internal/store/x_test.go"}] + go_path("store", "TestB", "y"),
+        ])
+
+        result = self.cli(*SUBSET_AUTO, mix_stderr=False)
+
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "# smart-tests kind=go\nstore TestC\n")
+        self.assertIn("2 of 3 tests to skip", result.stderr)
+
+    @responses.activate
     def test_subset_go_drops_names_the_plugin_rejects(self):
         self._respond_go([
             go_path("store", "helper"),

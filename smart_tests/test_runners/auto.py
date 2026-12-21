@@ -75,23 +75,28 @@ def _go_test_id(test_path: TestPath) -> str | None:
     return f"{package} {name}"
 
 
-def go_test_ids(output: List[TestPath], rests: List[TestPath]) -> List[str]:
+def go_test_ids(output: List[TestPath], rests: List[TestPath]) -> Tuple[List[str], int]:
     """
-    The Go test IDs to print for the tests to skip, each once. Skipping a test skips its subtests, so a test with
-    a subtest in the tests to run isn't printed, and neither is any subtest.
+    The Go test IDs to print for the tests to skip, each once, and how many tests to skip aren't printed.
+    An ID has no file, and skipping a test skips its subtests. So a test isn't printed when any path in the
+    tests to run has its package and test (a subtest, or the same test under another file), and no subtest is.
     """
-    running_subtests: Set[Tuple[str, str]] = set()
+    running: Set[Tuple[str, str]] = set()
     for test_path in rests:
         parts = _go_package_and_test(test_path)
-        if len(parts) > 2 and parts[2][0] == 'subtest':
-            running_subtests.add((parts[0][1], parts[1][1]))
+        if [t for t, _ in parts[:2]] == ['class', 'testcase']:
+            running.add((parts[0][1], parts[1][1]))
     ids: List[str] = []
+    printed: Set[str] = set()
+    dropped = 0
     for test_path in output:
         test_id = auto_test_id(test_path, 'go')
-        if test_id is None or tuple(test_id.split(' ', 1)) in running_subtests or test_id in ids:
-            continue
-        ids.append(test_id)
-    return ids
+        if test_id is None or tuple(test_id.split(' ', 1)) in running:
+            dropped += 1
+        elif test_id not in printed:
+            printed.add(test_id)
+            ids.append(test_id)
+    return ids, dropped
 
 
 def _is_plain_line(test_id: str | None) -> bool:
@@ -130,9 +135,10 @@ def subset(client: Subset):
     Maven, Gradle and Ant, 'file' (files) for Jest and Vitest, or 'go' ('<package> <TestName>', the package
     as go-test records it: the last segment of its import path) for go-test. Prints a first line
     '# smart-tests kind=<kind>', then one test ID per line for the tests to skip. A test whose test path
-    doesn't fit the kind isn't printed, so it runs. Neither is a Go subtest, nor a Go test with a subtest to
-    run, since skipping a Go test skips its subtests. It prints nothing for any other profile, before any
-    results are recorded, with no tests to skip, and when the subset has no test to run.
+    doesn't fit the kind isn't printed, so it runs. Neither is a Go subtest, nor a Go test with any path to
+    run (a subtest, or the same test under another file), since skipping a Go test skips its subtests. It
+    prints nothing for any other profile, before any results are recorded, with no tests to skip, and when
+    the subset has no test to run.
     """
 
     if not client.is_get_tests_from_previous_sessions:
@@ -158,9 +164,8 @@ def subset(client: Subset):
             return
 
         if kind == 'go':
-            lines = go_test_ids(output, rests)
             # A test printed once for two of its test paths isn't dropped
-            dropped = len([tp for tp in output if auto_test_id(tp, kind) not in lines])
+            lines, dropped = go_test_ids(output, rests)
         else:
             lines = [line for line in (auto_test_id(tp, kind) for tp in output) if line is not None]
             dropped = len(output) - len(lines)
