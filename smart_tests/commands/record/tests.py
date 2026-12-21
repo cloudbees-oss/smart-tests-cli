@@ -19,7 +19,7 @@ import smart_tests.args4p.converters as converters
 import smart_tests.args4p.typer as typer
 from smart_tests.utils.authentication import ensure_org_workspace
 from smart_tests.utils.env_keys import REPORT_ERROR_KEY
-from smart_tests.utils.session import SessionId, get_session
+from smart_tests.utils.session import SessionId, TestSession, get_session, test_session_from_response
 from smart_tests.utils.tracking import Tracking, TrackingClient
 
 from ...app import Application
@@ -32,6 +32,7 @@ from ...utils.fail_fast_mode import (FailFastModeValidateParams, fail_fast_mode_
                                      set_fail_fast_mode, warn_and_exit_if_fail_fast_mode)
 from ...utils.logger import Logger
 from ...utils.smart_tests_client import SmartTestsClient
+from ..subset import GithubActionsContextError, detect_github_action_context, github_actions_flavors
 from .case_event import BATCH_ID_KEY, CaseEvent, CaseEventGenerator, CaseEventType, DataBuilder, TestPathBuilder
 
 # Together with the workers sending events, this stays within urllib3's default pool size (10 connections per host)
@@ -146,7 +147,19 @@ class RecordTests:
     def __init__(
             self,
             app: Application,
-            session: Annotated[SessionId, SessionId.as_option()],
+            session: Annotated[SessionId | None, typer.Option(
+                "--session",
+                help="Session ID obtained by calling 'smart-tests record session'. It also accepts '@path/to/file' if the "
+                     "session ID is stored in a file. Cannot be used with --from-github-actions.",
+                metavar="SESSION",
+                type=SessionId,
+            )] = None,
+            from_github_actions: Annotated[bool, typer.Option(
+                "--from-github-actions",
+                help="Record into the test session of the GitHub Actions job this runs in: the one `subset "
+                     "--from-github-actions` uses in the same job, created if it doesn't exist yet. Needs the GitHub App. "
+                     "Cannot be used with --session.",
+            )] = False,
             base_path: Annotated[Path | None, typer.Option(
                 "--base",
                 help="(Advanced) base directory to make test names portable",
@@ -190,6 +203,22 @@ class RecordTests:
         self.app = app
 
         self.tracking_client = TrackingClient(Command.RECORD_TESTS, app=app)
+
+        github_actions_job = None
+        if from_github_actions:
+            if session is not None:
+                print_error_and_die("--from-github-actions cannot be used with --session.", self.tracking_client,
+                                    Tracking.ErrorEvent.USER_ERROR)
+            try:
+                github_actions_job = detect_github_action_context(os.environ)
+            except GithubActionsContextError as e:
+                print_error_and_die(str(e), self.tracking_client, Tracking.ErrorEvent.USER_ERROR)
+            if github_actions_job is None:
+                print_error_and_die("--from-github-actions requires running inside GitHub Actions.", self.tracking_client,
+                                    Tracking.ErrorEvent.USER_ERROR)
+        elif session is None:
+            print_error_and_die("Missing option '--session'.", self.tracking_client, Tracking.ErrorEvent.USER_ERROR)
+
         self.client = SmartTestsClient(app=app, tracking_client=self.tracking_client)
         set_fail_fast_mode(self.client.is_fail_fast_mode())
 
@@ -213,8 +242,18 @@ class RecordTests:
             no_base_path_inference=no_base_path_inference)
 
         try:
-            test_session = get_session(session, self.client)
-            self.record_start_at = get_record_start_at(session, self.client)
+            if github_actions_job is not None:
+                # The call answers with the session itself, so there is nothing more to get
+                session, test_session = resolve_github_actions_session(github_actions_job, self.client)
+                # The session's build may have been created just now, by the call above (when the job's subset
+                # didn't run), so its creation time says nothing about the reports: record them all, without
+                # looking the build up.
+                is_allow_test_before_build = True
+                self.record_start_at = INVALID_TIMESTAMP
+            else:
+                assert session is not None
+                test_session = get_session(session, self.client)
+                self.record_start_at = get_record_start_at(session, self.client)
 
             test_session_id = test_session.id
             build_name = test_session.build_name
@@ -231,7 +270,6 @@ class RecordTests:
             self.client.print_exception_and_recover(e)
             # To prevent users from stopping the CI pipeline, the cli exits with a
             # status code of 0, indicating that the program terminated successfully.
-            build_name, test_session_id = session.build_part, session.test_part
             exit(0)
 
         self.reports: List[str] = []
@@ -585,6 +623,26 @@ def summarize_case_events(events: Iterable[CaseEventType]) -> Tuple[int, int, in
 # if we fail to determine the timestamp of the build, we err on the side of collecting more test reports
 # than no test reports, so we use the 'epoch' timestamp
 INVALID_TIMESTAMP = datetime.datetime.fromtimestamp(0)
+
+
+def resolve_github_actions_session(job: Dict[str, str], client: SmartTestsClient) -> Tuple[SessionId, TestSession]:
+    """The test session of the GitHub Actions job `job` (from detect_github_action_context), from the same fields a
+    `subset --from-github-actions` request sends, so both get the same session."""
+    payload: Dict[str, Any] = {
+        "githubActionsJobName": job["job_name"],
+        "githubActionsRunAttempt": job["run_attempt"],
+        "githubActionsRunId": job["run_id"],
+        "githubActionsRunnerName": job["runner_name"],
+        "repositoryName": job["repository_name"],
+        "repositoryOwner": job["repository_owner"],
+    }
+    flavors = github_actions_flavors(os.environ)
+    if flavors:
+        payload["flavors"] = flavors
+    res = client.request("post", "github_actions/test_session", payload=payload)
+    res.raise_for_status()
+    test_session = test_session_from_response(res.json())
+    return SessionId(f"builds/{test_session.build_name}/test_sessions/{test_session.id}"), test_session
 
 
 def get_record_start_at(session: SessionId, client: SmartTestsClient):

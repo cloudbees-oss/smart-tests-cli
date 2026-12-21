@@ -379,7 +379,7 @@ Send *test results* for the *test session* to {PRODUCT}.
 
 [IMPORTANT]
 ====
-The `--session` parameter is required and must use the session name that was registered with `smart-tests record session`.
+The `--session` parameter is required and must use the session name that was registered with `smart-tests record session`. The exception is `--from-github-actions`, which records into the GitHub Actions job's own test session instead.
 ====
 
 // [generate:record tests]
@@ -405,6 +405,11 @@ The `--session` parameter is required and must use the session name that was reg
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
+|`--from-github-actions`
+|Record into the test session of the GitHub Actions job this runs in: the one `subset --from-github-actions` uses in the same job, created if it doesn't exist yet. Needs the GitHub App. Cannot be used with --session.
+|No
+
+// GENERATED. MODIFY IN CLI SOURCE CODE
 |`--group` NAME
 |Grouping name for test results
 |No
@@ -421,8 +426,8 @@ The `--session` parameter is required and must use the session name that was reg
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--session` SESSION
-|Session ID obtained by calling 'smart-tests record session'. It also accepts '@path/to/file' if the session ID is stored in a file 
-|Yes
+|Session ID obtained by calling 'smart-tests record session'. It also accepts '@path/to/file' if the session ID is stored in a file. Cannot be used with --from-github-actions.
+|No
 
 |===
 // [/generate]
