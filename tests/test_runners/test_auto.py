@@ -172,12 +172,11 @@ class AutoTest(CliTestCase):
         self.assertNotIn("can't turn into", result.stderr)
 
     @responses.activate
-    def test_subset_go_never_prints_a_subtest_or_a_parent_whose_subtest_runs(self):
-        # Skipping TestA would also skip its subtest z, which has to run
+    def test_subset_go_prints_a_subtest_as_its_test_unless_a_subtest_runs(self):
+        # Only top-level tests can be skipped. Skipping TestA would also skip its subtest z, which has to run.
         self._respond_go([
             go_path("store", "TestA", "x"),
             go_path("store", "TestA"),
-            go_path("store", "TestB"),
             go_path("store", "TestB", "y"),
         ], to_run=[go_path("store", "TestA", "z")])
 
@@ -185,7 +184,7 @@ class AutoTest(CliTestCase):
 
         self.assert_success(result)
         self.assertEqual(result.stdout, "# smart-tests kind=go\nstore TestB\n")
-        self.assertIn("3 of 4 tests to skip have a test path that subset auto can't turn into a go test ID. They will run.",
+        self.assertIn("2 of 3 tests to skip have a test path that subset auto can't turn into a go test ID. They will run.",
                       result.stderr)
 
     @responses.activate

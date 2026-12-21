@@ -41,6 +41,7 @@ def auto_test_id(test_path: TestPath, kind: str) -> str | None:
     - kind `class`: the name of a class
     - kind `file`: a file, as it was recorded
     - kind `go`: the package as recorded (the last segment of its import path), a space, and a top-level test
+      (a subtest's is its top-level test's)
 
     None if the test path doesn't have the shape of its kind, and for an ID that can't be one plain line.
     """
@@ -61,21 +62,15 @@ def auto_test_id(test_path: TestPath, kind: str) -> str | None:
 
 
 def _go_test_id(test_path: TestPath) -> str | None:
-    # The file says nothing the package doesn't. A subtest has no ID: it can't share a -skip pattern.
-    parts = [c for c in test_path if c.get('type') != 'file']
+    # The file says nothing the package doesn't. A subtest can't share a -skip pattern with top-level tests,
+    # and skipping its top-level test skips it, so its ID is its top-level test's.
+    parts = [c for c in test_path if c.get('type') not in ('file', 'subtest')]
     if [c.get('type') for c in parts] != ['class', 'testcase']:
         return None
     package, name = parts[0].get('name') or '', parts[1].get('name') or ''
     if not package or package.split() != [package] or package.startswith('#') or not GO_TEST_NAME.fullmatch(name):
         return None
     return f"{package} {name}"
-
-
-def covering_test_id(test_path: TestPath, kind: str) -> str | None:
-    """The test ID whose skipping also skips this test: its own, or for a Go subtest its top-level test's."""
-    if kind == 'go':
-        test_path = [c for c in test_path if c.get('type') != 'subtest']
-    return auto_test_id(test_path, kind)
 
 
 def _is_plain_line(test_id: str | None) -> bool:
@@ -114,9 +109,9 @@ def subset(client: Subset):
     Maven, Gradle and Ant, 'file' (files) for Jest and Vitest, or 'go' ('<package> <TestName>', the package
     as go-test records it: the last segment of its import path) for go-test. Prints a first line
     '# smart-tests kind=<kind>', then one test ID per line for the tests to skip. A test whose test path
-    doesn't fit the kind isn't printed, so it runs. Neither is a Go subtest, nor an ID that a test to run
-    also has, for example a Go test with a subtest to run (skipping a Go test skips its subtests). It prints
-    nothing for any other profile, before any results are recorded, with no tests to skip, and when
+    doesn't fit the kind isn't printed, so it runs. Neither is an ID that a test to run also has. A Go subtest
+    has the ID of its top-level test (skipping that skips it), so a Go test with a subtest to run isn't
+    printed. It prints nothing for any other profile, before any results are recorded, with no tests to skip, and when
     the subset has no test to run.
     """
 
@@ -145,7 +140,7 @@ def subset(client: Subset):
         # An ID that a test to run also has (a Go test with a subtest to run, a test recorded twice) would skip it
         running = set()
         for test_path in rests:
-            running.add(covering_test_id(test_path, kind))
+            running.add(auto_test_id(test_path, kind))
 
         lines: List[str] = []
         printed = set()
