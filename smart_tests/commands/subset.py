@@ -210,13 +210,16 @@ class SubsetResult:
             subset_id: str = "",
             summary=None,
             is_brainless: bool = False,
-            is_observation: bool = False):
+            is_observation: bool = False,
+            recorded_cli_profile: str | None = None):
         self.subset = subset or []
         self.rest = rest or []
         self.subset_id = subset_id
         self.summary = summary or {}
         self.is_brainless = is_brainless
         self.is_observation = is_observation
+        # Only for an auto subset: the CLI profile recorded for the test framework, if any
+        self.recorded_cli_profile = recorded_cli_profile
 
     @classmethod
     def from_response(cls, response: Dict[str, Any]) -> 'SubsetResult':
@@ -226,7 +229,8 @@ class SubsetResult:
             subset_id=response.get("subsettingId", ""),
             summary=response.get("summary", {}),
             is_brainless=response.get("isBrainless", False),
-            is_observation=response.get("isObservation", False)
+            is_observation=response.get("isObservation", False),
+            recorded_cli_profile=response.get("recordedCliProfile"),
         )
 
     @classmethod
@@ -586,6 +590,8 @@ class Subset(TestPathWriter):
         self.test_paths: list[list[dict[str, str]]] = []
         self.output_handler = self._default_output_handler
         self.exclusion_output_handler = self._default_exclusion_output_handler
+        # The CLI profile the server returned for an auto subset, set by run()
+        self.recorded_cli_profile: str | None = None
 
         raw_matrix = os.environ.get(MATRIX_KEY)
         if raw_matrix:
@@ -1051,6 +1057,7 @@ class Subset(TestPathWriter):
             subset_result = self._fallback_result()
         else:
             subset_result = self.request_subset()
+        self.recorded_cli_profile = subset_result.recorded_cli_profile
 
         if len(subset_result.subset) == 0:
             if len(subset_result.rest) > 0 and self.client.is_pts_v2_enabled() and self.confidence is not None:

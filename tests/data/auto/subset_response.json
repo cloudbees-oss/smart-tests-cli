@@ -1,0 +1,218 @@
+{
+  "testPaths": [
+    [
+      {
+        "type": "file",
+        "name": "tests/test_b.py"
+      },
+      {
+        "type": "class",
+        "name": "tests.test_b"
+      },
+      {
+        "type": "testcase",
+        "name": "test_run"
+      }
+    ]
+  ],
+  "rest": [
+    [
+      {
+        "type": "file",
+        "name": "tests/test_a.py"
+      },
+      {
+        "type": "class",
+        "name": "tests.test_a"
+      },
+      {
+        "type": "testcase",
+        "name": "test_x"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "tests/test_a.py"
+      },
+      {
+        "type": "class",
+        "name": "tests.test_a.TestCalc"
+      },
+      {
+        "type": "testcase",
+        "name": "test_mul[2]"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "tests/test_a.py"
+      },
+      {
+        "type": "class",
+        "name": "tests.test_a"
+      },
+      {
+        "type": "testcase",
+        "name": "test_q[a b::c]"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "test_top.py"
+      },
+      {
+        "type": "class",
+        "name": "test_top"
+      },
+      {
+        "type": "testcase",
+        "name": "test_y"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "tests/test_\u00fc.py"
+      },
+      {
+        "type": "class",
+        "name": "tests.test_\u00fc"
+      },
+      {
+        "type": "testcase",
+        "name": "test_\u65e5\u672c"
+      }
+    ],
+    [
+      {
+        "type": "class",
+        "name": "com.example.FooTest"
+      }
+    ],
+    [
+      {
+        "type": "class",
+        "name": "com.example.FooTest$Inner"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "src/a.test.ts"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "src/my dir/a.test.ts"
+      }
+    ],
+    [
+      {
+        "type": "class",
+        "name": "github.com/example/pkg"
+      },
+      {
+        "type": "testcase",
+        "name": "TestFoo"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "spec/a_spec.rb"
+      },
+      {
+        "type": "class",
+        "name": "A"
+      },
+      {
+        "type": "testcase",
+        "name": "works"
+      }
+    ],
+    [
+      {
+        "type": "testcase",
+        "name": "test_alone"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "tests/test_a.py"
+      },
+      {
+        "type": "testcase",
+        "name": "test_no_class"
+      }
+    ],
+    [
+      {
+        "type": "class",
+        "name": "Foo\nBar"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "#weird.test.ts"
+      }
+    ],
+    [
+      {
+        "type": "class",
+        "name": "FooTest "
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "a\u2028b.test.ts"
+      }
+    ],
+    [],
+    [
+      {
+        "type": "class",
+        "name": ""
+      }
+    ],
+    [
+      {
+        "type": "class",
+        "name": "Foo\rBar"
+      }
+    ],
+    [
+      {
+        "type": "class",
+        "name": " FooTest"
+      }
+    ],
+    [
+      {
+        "type": "file",
+        "name": "a\u0085b.test.ts"
+      }
+    ]
+  ],
+  "subsettingId": 456,
+  "summary": {
+    "subset": {
+      "duration": 10,
+      "candidates": 1,
+      "rate": 10
+    },
+    "rest": {
+      "duration": 90,
+      "candidates": 22,
+      "rate": 90
+    }
+  },
+  "isBrainless": false,
+  "isObservation": false
+}
