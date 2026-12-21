@@ -220,7 +220,7 @@ def deployment(
         die(str(e))
 
     try:
-        res = client.request("post", "builds/deployments",
+        res = client.request("post", "builds/aliases",
                              payload={"environment": environment, "items": items},
                              compress=True, timeout=DEPLOYMENTS_TIMEOUT)
         if app.dry_run:
@@ -230,8 +230,9 @@ def deployment(
             return
         if res.status_code in (404, 405):
             warn_and_exit_if_fail_fast_mode(
-                f"Failed to record deployment: the server does not support --file (HTTP {res.status_code}). "
-                "Upgrade the server, or use --build with --service")
+                f"Failed to record deployment: the server answered HTTP {res.status_code} for --file, so it either "
+                "does not support it or serves it at a different path than this CLI expects. "
+                "Check that the CLI and the server are on matching versions, or use --build with --service")
             return
         res.raise_for_status()
         results = res.json().get("results", [])

@@ -152,7 +152,7 @@ class DeploymentFileTest(CliTestCase):
         super().setUp()
         self.tmp = tempfile.mkdtemp()
         self.url = (f"{get_base_url()}/intake/organizations/{self.organization}"
-                    f"/workspaces/{self.workspace}/builds/deployments")
+                    f"/workspaces/{self.workspace}/builds/aliases")
 
     def write(self, content, name="versions.json", binary=False):
         path = os.path.join(self.tmp, name)
@@ -307,5 +307,5 @@ class DeploymentFileTest(CliTestCase):
                     responses.add(responses.POST, self.url, status=status)
                 result = self.run_file(self.write('{"A": "1"}'))
                 self.assertEqual(0, result.exit_code, result.output)
-                self.assertIn("does not support --file", result.output)
+                self.assertIn(f"HTTP {status} for --file", result.output)
                 self.assertNotIn("Traceback", result.output)
