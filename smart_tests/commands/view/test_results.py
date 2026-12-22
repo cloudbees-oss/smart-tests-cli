@@ -56,18 +56,18 @@ def test_results(
     )] = None,
     test_suite: Annotated[str | None, typer.Option(
         "--test-suite",
-        help="Filter by test suite name (e.g., 'unit-tests')",
+        help="Filter by test suite name (for example, 'unit-tests')",
         metavar="NAME"
     )] = None,
     from_date: Annotated[DateTimeWithTimezone | None, typer.Option(
         "--from",
-        help="Start date/time (ISO 8601 format, e.g., '2026-04-08' or '2026-04-08T00:00:00Z')",
+        help="Start date/time (ISO 8601 format, for example, '2026-04-08' or '2026-04-08T00:00:00Z')",
         type=parse_datetime_with_timezone,
         metavar="DATE"
     )] = None,
     to_date: Annotated[DateTimeWithTimezone | None, typer.Option(
         "--to",
-        help="End date/time (ISO 8601 format, e.g., '2026-04-14' or '2026-04-14T23:59:59Z')",
+        help="End date/time (ISO 8601 format, for example, '2026-04-14' or '2026-04-14T23:59:59Z')",
         type=parse_datetime_with_timezone,
         metavar="DATE"
     )] = None,

@@ -308,7 +308,7 @@ class Subset(TestPathWriter):
             )] = None,
             time: Annotated[Duration | None, typer.Option(
                 type=parse_duration,
-                help="Subsetting by absolute time, in seconds e.g) 300, 5m",
+                help="Subsetting by absolute time, in seconds for example) 300, 5m",
                 metavar="TIME"
             )] = None,
             confidence: Annotated[Percentage | None, typer.Option(
@@ -330,7 +330,7 @@ class Subset(TestPathWriter):
                 metavar="DIR"
             )] = None,
             rest: Annotated[str | None, typer.Option(
-                help="Output the subset remainder to a file, e.g. --rest=remainder.txt",
+                help="Output the subset remainder to a file, for example --rest=remainder.txt",
                 metavar="FILE"
             )] = None,
             # TODO(Konboi): omit from the smart-tests command initial release
@@ -393,7 +393,7 @@ class Subset(TestPathWriter):
             )] = None,
             bin_target: Annotated[Fraction | None, typer.Option(
                 "--bin",
-                help="Split subset into bins, e.g. --bin 1/4",
+                help="Split subset into bins, for example --bin 1/4",
                 metavar="INDEX/COUNT",
                 type=parse_fraction
             )] = None,
@@ -415,9 +415,9 @@ class Subset(TestPathWriter):
                 "--fallback-mode",
                 help="Behavior when the subset API is unavailable or the model is untrained. "
                      "'run-all' (default) runs all tests as usual; 'stop' exits with a non-zero status so CI halts; "
-                     "'random-sample' picks a random subset locally based on thecount derived from --fallback-sampling-target "
+                     "'random-sample' picks a random subset locally based on the count derived from --fallback-sampling-target "
                      "(no duration estimates are available in this path). "
-                     "Exception: if the model is untrained (brainless mode), theserver has already split the tests, "
+                     "Exception: if the model is untrained (brainless mode), the server has already split the tests, "
                      "so 'random-sample' keeps that server-provided split as-is instead of sampling locally; "
                      "the local random sample only applies when the subset API request itself fails.",
             )] = FallbackMode.RUN_ALL,

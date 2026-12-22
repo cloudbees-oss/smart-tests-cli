@@ -85,7 +85,7 @@ Display the details of a *subset* request. See /docs/features/predictive-test-se
 // [generate:inspect subset]
 `Usage: smart-tests inspect subset [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -141,7 +141,7 @@ Attach log files to test session. For more information, refer to xref:send-data-
 // [generate:record attachment]
 `Usage: smart-tests record attachment [OPTIONS] <ATTACHMENTS>...`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Argument |Description |Required
 
@@ -151,13 +151,13 @@ Attach log files to test session. For more information, refer to xref:send-data-
 |Yes
 
 |===
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--include` STR
-|Include only files matching pattern (e.g., "*.log"). Can be specified multiple times. (can be specified multiple times)
+|Include only files matching pattern (for example, "*.log"). Can be specified multiple times. (can be specified multiple times)
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -175,7 +175,7 @@ Sends *commit* details to {PRODUCT}. Records multiple commits from repo(s).
 // [generate:record commit]
 `Usage: smart-tests record commit [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -219,7 +219,7 @@ Creates a record of a xref:concepts:build.adoc[Build] in {PRODUCT}.
 // [generate:record build]
 `Usage: smart-tests record build [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -305,7 +305,7 @@ Creates a record of a *test session* in {PRODUCT}.
 // [generate:record session]
 `Usage: smart-tests record session [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -385,7 +385,7 @@ The `--session` parameter is required and must use the session name that was reg
 // [generate:record tests]
 `Usage: smart-tests record tests [OPTIONS] <TEST_RUNNER> ...`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Argument |Description |Required
 
@@ -395,7 +395,7 @@ The `--session` parameter is required and must use the session name that was reg
 |Yes
 
 |===
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -443,7 +443,7 @@ Retrieves statistics about test sessions
 // [generate:stats test-sessions]
 `Usage: smart-tests stats test-sessions [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -477,7 +477,7 @@ The `--session` parameter is required and must use the session name that was reg
 // [generate:subset]
 `Usage: smart-tests subset [OPTIONS] <TEST_RUNNER> ...`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Argument |Description |Required
 
@@ -487,7 +487,7 @@ The `--session` parameter is required and must use the session name that was reg
 |Yes
 
 |===
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -498,7 +498,7 @@ The `--session` parameter is required and must use the session name that was reg
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--bin` INDEX/COUNT
-|Split subset into bins, e.g. --bin 1/4
+|Split subset into bins, for example --bin 1/4
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -508,7 +508,7 @@ The `--session` parameter is required and must use the session name that was reg
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--fallback-mode` FALLBACKMODE
-|Behavior when the subset API is unavailable or the model is untrained. 'run-all' (default) runs all tests as usual; 'stop' exits with a non-zero status so CI halts; 'random-sample' picks a random subset locally based on thecount derived from --fallback-sampling-target (no duration estimates are available in this path). Exception: if the model is untrained (brainless mode), theserver has already split the tests, so 'random-sample' keeps that server-provided split as-is instead of sampling locally; the local random sample only applies when the subset API request itself fails.
+|Behavior when the subset API is unavailable or the model is untrained. 'run-all' (default) runs all tests as usual; 'stop' exits with a non-zero status so CI halts; 'random-sample' picks a random subset locally based on the count derived from --fallback-sampling-target (no duration estimates are available in this path). Exception: if the model is untrained (brainless mode), the server has already split the tests, so 'random-sample' keeps that server-provided split as-is instead of sampling locally; the local random sample only applies when the subset API request itself fails.
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -583,7 +583,7 @@ The `--session` parameter is required and must use the session name that was reg
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--rest` FILE
-|Output the subset remainder to a file, e.g. --rest=remainder.txt
+|Output the subset remainder to a file, for example --rest=remainder.txt
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -608,7 +608,7 @@ The `--session` parameter is required and must use the session name that was reg
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--time` TIME
-|Subsetting by absolute time, in seconds e.g) 300, 5m
+|Subsetting by absolute time, in seconds for example) 300, 5m
 |No
 
 |===
@@ -625,7 +625,7 @@ Verify that the CLI can communicate with the {PRODUCT} service and that you're a
 // [generate:verify]
 `Usage: smart-tests verify [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -651,13 +651,13 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 // [generate:view flaky-tests]
 `Usage: smart-tests view flaky-tests [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--from` DATE
-|Start date/time (ISO 8601 format, e.g., '2026-04-08' or '2026-04-08T00:00:00Z')
+|Start date/time (ISO 8601 format, for example, '2026-04-08' or '2026-04-08T00:00:00Z')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -667,12 +667,12 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--test-path` PATH
-|Test path filter (full path string, e.g., 'class=MyTest')
+|Test path filter (full path string, for example, 'class=MyTest')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--to` DATE
-|End date/time (ISO 8601 format, e.g., '2026-04-14' or '2026-04-14T23:59:59Z')
+|End date/time (ISO 8601 format, for example, '2026-04-14' or '2026-04-14T23:59:59Z')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -682,7 +682,7 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--year-week` YYYY-Www
-|Specific ISO week for flaky tests (e.g., '2026-W15')
+|Specific ISO week for flaky tests (for example, '2026-W15')
 |No
 
 |===
@@ -693,13 +693,13 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 // [generate:view longest-tests]
 `Usage: smart-tests view longest-tests [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--from` DATE
-|Start date/time (ISO 8601 format, e.g., '2026-04-08' or '2026-04-08T00:00:00Z')
+|Start date/time (ISO 8601 format, for example, '2026-04-08' or '2026-04-08T00:00:00Z')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -709,12 +709,12 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--test-path` NAME
-|Test path filter (full path string, e.g., 'class=MyTest')
+|Test path filter (full path string, for example, 'class=MyTest')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--to` DATE
-|End date/time (ISO 8601 format, e.g., '2026-04-14' or '2026-04-14T23:59:59Z')
+|End date/time (ISO 8601 format, for example, '2026-04-14' or '2026-04-14T23:59:59Z')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -724,7 +724,7 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--year-week` YYYY-Www
-|Specific ISO week for longest running tests (e.g., '2026-W15')
+|Specific ISO week for longest running tests (for example, '2026-W15')
 |No
 
 |===
@@ -735,13 +735,13 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 // [generate:view never-failing-tests]
 `Usage: smart-tests view never-failing-tests [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--from` DATE
-|Start date/time (ISO 8601 format, e.g., '2026-04-08' or '2026-04-08T00:00:00Z')
+|Start date/time (ISO 8601 format, for example, '2026-04-08' or '2026-04-08T00:00:00Z')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -751,12 +751,12 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--test-path` NAME
-|Test path filter (full path string, e.g., 'class=MyTest')
+|Test path filter (full path string, for example, 'class=MyTest')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--to` DATE
-|End date/time (ISO 8601 format, e.g., '2026-04-14' or '2026-04-14T23:59:59Z')
+|End date/time (ISO 8601 format, for example, '2026-04-14' or '2026-04-14T23:59:59Z')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -766,7 +766,7 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--year-week` YYYY-Www
-|Specific ISO week for never failing tests (e.g., '2026-W15')
+|Specific ISO week for never failing tests (for example, '2026-W15')
 |No
 
 |===
@@ -777,7 +777,7 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 // [generate:view test-results]
 `Usage: smart-tests view test-results [OPTIONS]`
 
-[cols="2,4,1"]
+[cols="2,3,2"]
 |===
 |Option |Description |Required
 
@@ -788,7 +788,7 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--from` DATE
-|Start date/time (ISO 8601 format, e.g., '2026-04-08' or '2026-04-08T00:00:00Z')
+|Start date/time (ISO 8601 format, for example, '2026-04-08' or '2026-04-08T00:00:00Z')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
@@ -818,12 +818,12 @@ Therefore, we recommend you keep `smart-tests verify || true` in a recognizable 
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--test-suite` NAME
-|Filter by test suite name (e.g., 'unit-tests')
+|Filter by test suite name (for example, 'unit-tests')
 |No
 
 // GENERATED. MODIFY IN CLI SOURCE CODE
 |`--to` DATE
-|End date/time (ISO 8601 format, e.g., '2026-04-14' or '2026-04-14T23:59:59Z')
+|End date/time (ISO 8601 format, for example, '2026-04-14' or '2026-04-14T23:59:59Z')
 |No
 
 |===
