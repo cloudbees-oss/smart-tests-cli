@@ -184,6 +184,201 @@ class VerifyOidcCommandTest(CliTestCase):
         self.assert_exit_code(result, 2)
         self.assertIn("SMART_TESTS_OIDC_TOKEN", result.output)
 
+    ws_id = "7eb71d11-0000-4000-8000-000000000001"
+
+    def _ok(self, **body):
+        responses.add(responses.POST, self.oidc_verify_url, json=body, status=200)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_no_pin_sends_no_query_params(self):
+        """Default behavior is unchanged: with no --workspace, nothing is pinned."""
+        self._ok(organization="acme", workspace="prod")
+
+        result = self.cli("verify", "--oidc")
+        self.assert_success(result)
+
+        self.assertNotIn("workspace=", responses.calls[0].request.url)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_workspace_id_pin_is_sent_and_checked(self):
+        self._ok(organization="acme", workspace="web", workspaceId=self.ws_id, pinned=True)
+
+        result = self.cli("verify", "--oidc", "--workspace", self.ws_id)
+        self.assert_success(result)
+
+        self.assertIn(f"workspace={self.ws_id}", responses.calls[0].request.url)
+        self.assertIn("export SMART_TESTS_WORKSPACE='web'", result.output)
+        self.assertNotIn("not pinned", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_workspace_id_pin_is_case_insensitive(self):
+        self._ok(organization="acme", workspace="web", workspaceId=self.ws_id, pinned=True)
+
+        result = self.cli("verify", "--oidc", "--workspace", self.ws_id.upper())
+        self.assert_success(result)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_response_with_another_workspace_id_is_refused(self):
+        """Never export a workspace the user did not pin, whatever the server says."""
+        self._ok(organization="globex", workspace="web",
+                 workspaceId="7eb71d11-0000-4000-8000-000000000003", pinned=True)
+
+        result = self.cli("verify", "--oidc", "--workspace", self.ws_id)
+        self.assert_exit_code(result, 1)
+
+        self.assertIn(f"does not match --workspace={self.ws_id}", result.output)
+        self.assertNotIn("export SMART_TESTS_ORGANIZATION", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_id_pin_without_workspace_id_in_response_is_refused(self):
+        """An Intake that predates workspace IDs returns no workspaceId and matched the pin as a
+        name. It cannot prove it honored the ID, so refuse rather than trust a name match."""
+        self._ok(organization="acme", workspace=self.ws_id)
+
+        result = self.cli("verify", "--oidc", "--workspace", self.ws_id)
+        self.assert_exit_code(result, 1)
+        self.assertNotIn("export SMART_TESTS_ORGANIZATION", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_name_pin_still_works_but_warns(self):
+        """A name is accepted for pipelines written before IDs, but it does not pin."""
+        self._ok(organization="acme", workspace="staging", workspaceId=self.ws_id, pinned=False)
+
+        result = self.cli("verify", "--oidc", "--workspace", "staging")
+        self.assert_success(result)
+
+        self.assertIn("workspace=staging", responses.calls[0].request.url)
+        self.assertIn("export SMART_TESTS_WORKSPACE='staging'", result.output)
+        self.assertIn("A workspace name does not pin", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_response_not_matching_the_name_pin_is_refused(self):
+        self._ok(organization="globex", workspace="web", pinned=False)
+
+        result = self.cli("verify", "--oidc", "--workspace", "staging")
+        self.assert_exit_code(result, 1)
+        self.assertNotIn("export SMART_TESTS_ORGANIZATION", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_blank_pin_is_treated_as_absent(self):
+        """`--workspace=''` means "no pin", not a workspace whose name is the empty string."""
+        self._ok(organization="acme", workspace="prod")
+
+        result = self.cli("verify", "--oidc", "--workspace", "")
+        self.assert_success(result)
+        self.assertNotIn("workspace=", responses.calls[0].request.url)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_ambiguous_lists_candidates_but_never_suggests_an_id(self):
+        """A candidate may be an organization squatting on this pipeline with a copied display name,
+        so the list is informational and the suggested command never pre-fills an ID."""
+        responses.add(
+            responses.POST,
+            self.oidc_verify_url,
+            json={
+                "sub": "repo:acme/monorepo",
+                "reason": "ambiguous",
+                "candidates": [
+                    {"organization": "o1", "organizationDisplayName": "Acme", "workspace": "w1",
+                     "workspaceDisplayName": "Web", "workspaceId": self.ws_id},
+                    {"organization": "legacy", "workspace": "old"},
+                ],
+            },
+            status=409,
+        )
+
+        result = self.cli("verify", "--oidc")
+        self.assert_exit_code(result, 1)
+
+        self.assertIn("more than one workspace", result.output)
+        self.assertIn(f"workspace 'Web' in organization 'Acme': ID {self.ws_id}", result.output)
+        self.assertIn("workspace 'old' in organization 'legacy': no ID", result.output)
+        self.assertIn("--workspace=<WORKSPACE_ID>", result.output)
+        self.assertNotIn(f"--workspace={self.ws_id}", result.output)
+        # A conflict must never leave the environment half-hydrated.
+        self.assertNotIn("export SMART_TESTS_ORGANIZATION", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_pinned_403_says_the_pin_matched_nothing(self):
+        """The server answers a pin that matches nothing with the same 403 as "not registered" (it
+        never lists other workspaces). The CLI knows it sent a pin, so it says so."""
+        responses.add(
+            responses.POST,
+            self.oidc_verify_url,
+            json={"issuer": "https://jenkins.example.com/oidc", "sub": "https://jenkins.example.com/job/shared/"},
+            status=403,
+        )
+
+        result = self.cli("verify", "--oidc", "--workspace", self.ws_id)
+        self.assert_exit_code(result, 1)
+
+        self.assertIn(f"Workspace '{self.ws_id}' (--workspace) does not accept", result.output)
+        self.assertNotIn("not yet registered", result.output)
+        # Registering the subject in the intended workspace may be the fix, so the block stays.
+        self.assertIn("########## start ##########", result.output)
+        self.assertNotIn("export SMART_TESTS_ORGANIZATION", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_unpinned_warns_without_suggesting_the_resolved_id(self):
+        """pinned=false: the resolved workspace may belong to an organization that registered this
+        pipeline, so warn and never tell the user to pin to it."""
+        self._ok(organization="globex", workspace="web", workspaceId=self.ws_id, pinned=False)
+
+        result = self.cli("verify", "--oidc")
+        self.assert_success(result)
+
+        self.assertIn("not pinned to a workspace", result.output)
+        self.assertIn("--workspace=<WORKSPACE_ID>", result.output)
+        self.assertNotIn(f"--workspace={self.ws_id}", result.output)
+        self.assertNotIn("A workspace name does not pin", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_unpinned_not_migrated_workspace_does_not_ask_for_an_id(self):
+        """A workspace that is not migrated has no ID, so asking for --workspace=<ID> is useless."""
+        self._ok(organization="legacy", workspace="old", pinned=False)
+
+        result = self.cli("verify", "--oidc")
+        self.assert_success(result)
+
+        self.assertIn("no ID to pin it with until it is migrated", result.output)
+        self.assertNotIn("--workspace=<WORKSPACE_ID>", result.output)
+
+    @responses.activate
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_oidc_server_without_pinned_field_does_not_warn(self):
+        """Servers that predate `pinned` say nothing about it; do not guess."""
+        self._ok(organization="acme", workspace="web")
+
+        result = self.cli("verify", "--oidc")
+        self.assert_success(result)
+        self.assertNotIn("not pinned", result.output)
+
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_pin_without_oidc_is_a_usage_error(self):
+        """The pin only means something for the OIDC bootstrap, so reject it early rather than
+        silently ignoring it."""
+        result = self.cli("verify", "--workspace", self.ws_id)
+        self.assert_exit_code(result, 2)
+        self.assertIn("--workspace only applies to --oidc", result.output)
+
+    @patch.dict(os.environ, oidc_env, clear=True)
+    def test_organization_option_is_gone(self):
+        result = self.cli("verify", "--oidc", "--organization", "acme")
+        self.assert_exit_code(result, 1)
+        self.assertIn("No such option '--organization'", result.output)
+
     gh_id_token = "gh-header.gh-payload.gh-signature"
     gh_oidc_env = {
         "SMART_TESTS_GITHUB_OIDC_TOKEN_AUTH": "1",
