@@ -33,7 +33,7 @@ def attachment(
     )],
     include_patterns: Annotated[List[str], typer.Option(
         '--include',
-        help='Include only files matching pattern (e.g., "*.log"). Can be specified multiple times.',
+        help='Include only files matching pattern (for example, "*.log"). Can be specified multiple times.',
         type=str,
         multiple=True,
     )] = []

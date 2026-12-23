@@ -19,7 +19,7 @@ def never_failing_tests(
     app: Application,
     year_week: Annotated[str | None, typer.Option(
         "--year-week",
-        help="Specific ISO week for never failing tests (e.g., '2026-W15')",
+        help="Specific ISO week for never failing tests (for example, '2026-W15')",
         type=validate_iso_week,
         metavar="YYYY-Www"
     )] = None,
@@ -31,19 +31,19 @@ def never_failing_tests(
     )] = None,
     from_date: Annotated[DateTimeWithTimezone | None, typer.Option(
         "--from",
-        help="Start date/time (ISO 8601 format, e.g., '2026-04-08' or '2026-04-08T00:00:00Z')",
+        help="Start date/time (ISO 8601 format, for example, '2026-04-08' or '2026-04-08T00:00:00Z')",
         type=parse_datetime_with_timezone,
         metavar="DATE"
     )] = None,
     to_date: Annotated[DateTimeWithTimezone | None, typer.Option(
         "--to",
-        help="End date/time (ISO 8601 format, e.g., '2026-04-14' or '2026-04-14T23:59:59Z')",
+        help="End date/time (ISO 8601 format, for example, '2026-04-14' or '2026-04-14T23:59:59Z')",
         type=parse_datetime_with_timezone,
         metavar="DATE"
     )] = None,
     test_path: Annotated[str | None, typer.Option(
         "--test-path",
-        help="Test path filter (full path string, e.g., 'class=MyTest')",
+        help="Test path filter (full path string, for example, 'class=MyTest')",
         metavar="NAME"
     )] = None,
     limit: Annotated[int | None, typer.Option(

@@ -3,7 +3,7 @@
 ## generate_reference.py
 
 This script automatically generates AsciiDoc tables for CLI command options and arguments from the args4p command definitions.
-This is meant to be used with https://github.com/cloudbees/docsite-cloudbees-smart-tests/blob/main/docs/modules/resources/pages/cli-reference.adoc
+This is meant to be used with https://github.com/cloudbees/docsite-cloudbees-smart-tests/blob/main/docs/modules/ROOT/pages/reference/cli-reference.adoc
 
 ### Usage
 

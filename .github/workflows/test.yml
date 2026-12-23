@@ -68,9 +68,9 @@ jobs:
 
       - name: Check CLI reference docs are up to date
         run: |
-          uv run tools/generate_reference.py smart_tests/docs/modules/references/pages/cli-reference.adoc
-          git diff --exit-code smart_tests/docs/modules/references/pages/cli-reference.adoc || {
-            echo "::error::cli-reference.adoc is stale. Run 'tools/generate_reference.py smart_tests/docs/modules/references/pages/cli-reference.adoc' and commit the updated doc."
+          uv run tools/generate_reference.py smart_tests/docs/modules/ROOT/pages/reference/cli-reference.adoc
+          git diff --exit-code smart_tests/docs/modules/ROOT/pages/reference/cli-reference.adoc || {
+            echo "::error::cli-reference.adoc is stale. Run 'tools/generate_reference.py smart_tests/docs/modules/ROOT/pages/reference/cli-reference.adoc' and commit the updated doc."
             exit 1
           }
         shell: bash
