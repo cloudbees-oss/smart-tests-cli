@@ -94,6 +94,14 @@ def verify(
              "the WebApp (Trusted OIDC issuers). Use this when Intake cannot reach the issuer "
              "directly, so its keys must be registered for manual verification. This authenticates "
              "nothing and contacts only the issuer.")] = False,
+    oidc_workspace: Annotated[str | None, typer.Option(
+        "--workspace",
+        help="With --oidc, pin this pipeline to the workspace with this ID, as shown in that "
+             "workspace's Settings (Trusted OIDC subjects). Required when the same OIDC subject is "
+             "trusted by several workspaces, and recommended always: without it, the pipeline goes "
+             "to whichever workspace trusts its subject. A workspace name is still accepted but "
+             "does not pin.",
+        metavar="WORKSPACE_ID")] = None,
 ):
     # Run the verification (no subcommands in this app)
     # In this command, regardless of REPORT_ERROR_KEY, always report an unexpected error with full stack trace
@@ -104,11 +112,23 @@ def verify(
         click.secho(
             "Use either --oidc or --oidc-fetch-issuer, not both.", fg='red', err=True)
         raise typer.Exit(2)
+
+    # Treat blank as absent, so `--workspace=''` means "no pin" rather than a workspace whose name
+    # is the empty string. Named oidc_* so it cannot be confused with the `workspace` local the
+    # non-OIDC path below resolves from the API token.
+    oidc_workspace = oidc_workspace.strip() if oidc_workspace else None
+    if oidc_workspace and not oidc:
+        click.secho(
+            "--workspace only applies to --oidc. It pins which workspace the pipeline's OIDC "
+            "identity resolves to; without --oidc the org/workspace come from the API token or "
+            f"{ORGANIZATION_KEY}/{WORKSPACE_KEY}.", fg='red', err=True)
+        raise typer.Exit(2)
+
     if oidc_fetch_issuer:
         fetch_oidc_issuer(app_instance)
         return
     if oidc:
-        verify_oidc(app_instance)
+        verify_oidc(app_instance, workspace=oidc_workspace)
         return
 
     org, workspace = get_org_workspace()
@@ -199,17 +219,31 @@ def verify(
     click.secho("Your CLI configuration is successfully verified" + emoji(" \U0001f389"), fg='green')
 
 
-def verify_oidc(app_instance: Application):
+def verify_oidc(app_instance: Application, workspace: str | None = None):
     '''
     Credential-free OIDC bootstrap. Presents the pipeline's OIDC id-token to Intake's
-    /intake/oidc/verify endpoint and translates the 200/403/401 contract into CLI behavior:
+    /intake/oidc/verify endpoint and translates the 200/403/409/401 contract into CLI behavior:
 
-      - 200: the subject is registered. Print `export` lines (org/workspace, plus the OIDC token
-             when it is a fixed pass-through value) so the pipeline can
+      - 200: a workspace trusts the subject. Print `export` lines (org/workspace, plus the OIDC
+             token when it is a fixed pass-through value) so the pipeline can
              `eval "$(smart-tests verify --oidc)"` and authenticate subsequent commands. Exit 0.
-      - 403: the token verified but its subject isn't registered to any workspace yet. Show the
-             normalized `sub` so the user can register it from the WebApp settings. Exit 1.
+      - 403: the token verified but no workspace it may use trusts its subject: none trusts it
+             yet, or the pinned workspace does not. The server gives the same answer either way
+             (so it cannot be used to probe other organizations' registrations). Show the
+             normalized `sub` so the user can register it. Exit 1.
+      - 409: several workspaces trust the subject and none was pinned. List the candidates and ask
+             for --workspace <ID>. Exit 1.
       - 401: the token is missing/expired/invalid. Exit 1.
+
+    One OIDC subject may be trusted by several workspaces (e.g. one Jenkins job feeding multiple
+    workspaces). `workspace` is the optional --workspace pin, sent as a query param and omitted
+    when unset. Only a workspace ID pins: IDs are globally unique, while a name is chosen per
+    organization and may also be used by another one. A name is still sent for pipelines written
+    before IDs, but the server treats it like no pin.
+
+    Without an ID the pipeline is "unpinned": the server resolves it to whichever workspace trusts
+    its subject, which may be one in another organization that registered the subject
+    (squatting). The 200 says so with `pinned: false`, and we warn.
     '''
     tracking_client = TrackingClient(Command.VERIFY, app=app_instance)
 
@@ -236,8 +270,9 @@ def verify_oidc(app_instance: Application):
     # org/workspace) and call the low-level client directly. The OIDC token is supplied as the
     # bearer by authentication_headers().
     http_client = _HttpClient(app=app_instance)
+    params = {"workspace": workspace} if workspace else None
     try:
-        res = http_client.request("post", OIDC_VERIFY_PATH, payload={})
+        res = http_client.request("post", OIDC_VERIFY_PATH, payload={}, params=params)
     except Exception as e:
         tracking_client.send_error_event(
             event_name=Tracking.ErrorEvent.INTERNAL_CLI_ERROR,
@@ -266,8 +301,14 @@ def verify_oidc(app_instance: Application):
             sub = body.get("sub", "")
         except Exception:
             pass
-        click.secho(
-            "This pipeline's OIDC identity is not yet registered with Smart Tests.", fg='yellow', err=True)
+        if workspace:
+            click.secho(
+                f"Workspace {workspace!r} (--workspace) does not accept this pipeline's OIDC "
+                "identity. Check the ID in that workspace's Settings, or register this pipeline there.",
+                fg='yellow', err=True)
+        else:
+            click.secho(
+                "This pipeline's OIDC identity is not yet registered with Smart Tests.", fg='yellow', err=True)
         if issuer and sub:
             # Emit a copy/paste block the user pastes verbatim into the WebApp's
             # "Trusted OIDC subjects" registration form (Settings page). The keys match what the
@@ -286,13 +327,65 @@ def verify_oidc(app_instance: Application):
         )
         raise typer.Exit(1)
 
+    if res.status_code == 409:
+        # Several workspaces trust the subject and none was pinned. Every listed candidate trusts
+        # this pipeline, but a candidate may belong to an organization that registered someone
+        # else's pipeline (squatting) and copied a display name, so the list is informational only
+        # and the suggested command never pre-fills an ID: the user copies it from their own
+        # workspace's Settings page.
+        sub = ""
+        candidates: list[dict] = []
+        try:
+            body = res.json()
+            sub = body.get("sub", "")
+            candidates = body.get("candidates", []) or []
+        except Exception:
+            pass
+
+        click.secho(
+            "This pipeline's OIDC identity is trusted by more than one workspace, so Smart "
+            "Tests cannot tell which one this build belongs to.", fg='yellow', err=True)
+        if sub:
+            click.secho(f"Subject: {sub}", fg='yellow', err=True)
+        if candidates:
+            click.secho("It is trusted by (for information only; names can be copied):", fg='yellow', err=True)
+            for candidate in candidates:
+                click.echo(f"  - {_describe_candidate(candidate)}", err=True)
+
+        click.secho(
+            "Re-run pinned to the workspace this pipeline should report to, copying its ID from that "
+            "workspace's Settings (Trusted OIDC subjects), not from the list above:",
+            fg='yellow', err=True)
+        click.echo("  smart-tests verify --oidc --workspace=<WORKSPACE_ID>", err=True)
+
+        tracking_client.send_error_event(
+            event_name=Tracking.ErrorEvent.USER_ERROR,
+            stack_trace=f"ambiguous OIDC subject: {sub}",
+        )
+        raise typer.Exit(1)
+
     res.raise_for_status()
 
     data = res.json()
     org = data.get("organization")
-    workspace = data.get("workspace")
-    if not org or not workspace:
+    workspace_name = data.get("workspace")
+    workspace_id = data.get("workspaceId")
+    if not org or not workspace_name:
         msg = "OIDC verification returned an unexpected response (missing organization/workspace)."
+        click.secho(msg, fg='red', err=True)
+        tracking_client.send_error_event(
+            event_name=Tracking.ErrorEvent.INTERNAL_SERVER_ERROR,
+            stack_trace=msg,
+            api="oidc/verify",
+        )
+        raise typer.Exit(1)
+
+    # The server only ever returns the pinned workspace, but never hydrate the environment for a
+    # workspace the user did not pin, whatever the server says (e.g. an Intake that predates
+    # workspace IDs matches the pin as a name and returns no workspaceId).
+    if workspace and not _matches_pin(workspace, workspace_name, workspace_id):
+        msg = (f"OIDC verification resolved to organization {org!r}, workspace {workspace_name!r} "
+               f"(ID {workspace_id!r}), which does not match --workspace={workspace}. Refusing to use it.")
         click.secho(msg, fg='red', err=True)
         tracking_client.send_error_event(
             event_name=Tracking.ErrorEvent.INTERNAL_SERVER_ERROR,
@@ -307,12 +400,57 @@ def verify_oidc(app_instance: Application):
     # re-export it as the bearer; the GitHub flows re-mint a fresh short-lived token per request in
     # authentication_headers(), so exporting one here would only leave a stale value behind.
     click.echo(f'export {ORGANIZATION_KEY}={_shell_quote(org)}')
-    click.echo(f'export {WORKSPACE_KEY}={_shell_quote(workspace)}')
+    click.echo(f'export {WORKSPACE_KEY}={_shell_quote(workspace_name)}')
     if passthrough_token:
         click.echo(f'export {OIDC_TOKEN_KEY}={_shell_quote(passthrough_token)}')
     click.secho(
-        f"OIDC authentication verified for organization {org!r}, workspace {workspace!r}" + emoji(" \U0001f389"),
+        f"OIDC authentication verified for organization {org!r}, workspace {workspace_name!r}" + emoji(" \U0001f389"),
         fg='green', err=True)
+    # `pinned` is absent from servers that predate it; only warn when the server says so.
+    if data.get("pinned") is False:
+        click.secho(_unpinned_warning(org, workspace_name, workspace_id, name_given=bool(workspace)),
+                    fg='yellow', err=True)
+
+
+# A workspace ID as the server parses it. uuid.UUID() alone also accepts forms such as braces or
+# no dashes, which the server treats as a name.
+_WORKSPACE_ID_PATTERN = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def _is_workspace_id(value: str) -> bool:
+    return _WORKSPACE_ID_PATTERN.fullmatch(value) is not None
+
+
+def _matches_pin(pin: str, workspace_name: str, workspace_id: str | None) -> bool:
+    """Whether the workspace the server resolved is the one the user pinned with --workspace."""
+    if _is_workspace_id(pin):
+        # An ID must come back as that ID. No workspaceId means the workspace has none, or the
+        # server predates IDs: either way it cannot prove it honored the pin.
+        return workspace_id is not None and workspace_id.lower() == pin.lower()
+    return workspace_name == pin
+
+
+def _unpinned_warning(org: str, workspace_name: str, workspace_id: str | None, name_given: bool) -> str:
+    # Never suggest the resolved ID: the resolved workspace may be an organization squatting on
+    # this pipeline. The user must take the ID from their own workspace's Settings page.
+    if workspace_id is None:
+        return (f"Warning: using {org}/{workspace_name}, but this pipeline is not pinned to a workspace, "
+                "and this workspace has no ID to pin it with until it is migrated to CloudBees Unify. If "
+                "this is not your workspace, stop and check with your Smart Tests admin.")
+    how = "A workspace name does not pin a pipeline; names are not unique. " if name_given else ""
+    return (f"Warning: using {org}/{workspace_name}, but this pipeline is not pinned to a workspace. {how}"
+            "Pass --workspace=<WORKSPACE_ID>, copying the ID from your workspace's Settings (Trusted OIDC "
+            "subjects), to prevent another organization from capturing this pipeline's data by "
+            "registering it. If this is not your workspace, stop and check with your Smart Tests admin.")
+
+
+def _describe_candidate(candidate: dict) -> str:
+    org = candidate.get("organizationDisplayName") or candidate.get("organization", "")
+    ws = candidate.get("workspaceDisplayName") or candidate.get("workspace", "")
+    workspace_id = candidate.get("workspaceId")
+    pin = f"ID {workspace_id}" if workspace_id else "no ID (not migrated to CloudBees Unify; cannot be pinned)"
+    return f"workspace {ws!r} in organization {org!r}: {pin}"
 
 
 def fetch_oidc_issuer(app_instance: Application):
